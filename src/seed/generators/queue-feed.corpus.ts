@@ -4,14 +4,14 @@
    Ported verbatim from the Smalltalk prototype. Globals are written to the
    registry object `g` instead of `window`.
    ============================================================ */
-export function installQueueFeed(g: any): void {
+export function installQueueFeed(globalScope: any): void {
   /* Extra messages that feed the queues (תורים) — appended into existing chat days after data.js */
   (() => {
-    const D = g.STData;
-    if (!D) {
+    const data = globalScope.STData;
+    if (!data) {
       return;
     }
-    const R = [
+    const ROWS = [
       ['c_build', -1, 'yossi', '06:50', 'המשלוח של הבלוקים יוצא מהמפעל בשמונה'],
       ['c_build', -1, 'avi', '07:05', 'קיבלתי מספר מעקב מהמוביל, מעביר לכם'],
       [
@@ -158,19 +158,26 @@ export function installQueueFeed(g: any): void {
       ['c_lior_dm', -1, 'avi', '09:00', 'חבר׳ה מהצפון הצטרפו, צריך עוד שניים'],
     ];
     const touched = new Set();
-    R.forEach(([cid, di, s, t, text, lang, tr], k) => {
-      const c = D.chats.find((x) => x.id === cid);
-      if (!c) {
+    ROWS.forEach(([chatId, dayOffset, sender, time, text, lang, translation], index) => {
+      const chat = data.chats.find((candidate) => candidate.id === chatId);
+      if (!chat) {
         return;
       }
-      const d = c.days[c.days.length + di] || c.days[c.days.length - 1];
-      const m = { id: 'm' + (901 + k), reactions: [], sender: s, dir: s === c.owner ? 'out' : 'in', t, text };
+      const day = chat.days[chat.days.length + dayOffset] || chat.days[chat.days.length - 1];
+      const message = {
+        id: 'm' + (901 + index),
+        reactions: [],
+        sender: sender,
+        dir: sender === chat.owner ? 'out' : 'in',
+        t: time,
+        text,
+      };
       if (lang) {
-        m.lang = lang;
-        m.tr = tr;
+        message.lang = lang;
+        message.tr = translation;
       }
-      d.msgs.push(m);
-      touched.add(d);
+      day.msgs.push(message);
+      touched.add(day);
     });
 
     /* bulk: 2 shipping items in every chat (so grouped columns pass 20) + 2 cash items in every Hebrew chat */
@@ -188,7 +195,7 @@ export function installQueueFeed(g: any): void {
       c_ru_group: 'ru',
       c_katya: 'ru',
     };
-    const T1 = {
+    const TEXTS_BY_LANG = {
       he: [
         ['המשלוח יצא, מספר המעקב בהודעה הבאה'],
         ['מתי המשלוח אמור להגיע?'],
@@ -216,7 +223,7 @@ export function installQueueFeed(g: any): void {
         ['Проверь tracking, там новый статус.', 'תבדוק את המעקב, יש סטטוס חדש.'],
       ],
     };
-    const T2 = [
+    const EXTRA_TEXTS = [
       'הכסף אצלי, מתי נפגשים?',
       'שילמתי במזומן, תאשר שקיבלת',
       'התשלום יגיע עד סוף השבוע',
@@ -224,7 +231,7 @@ export function installQueueFeed(g: any): void {
       'מי מחזיק את המזומן מאתמול?',
       'הכסף הועבר לחשבון של אבא',
     ];
-    const seq = { id: 1001 };
+    const sequence = { id: 1001 };
     const CORE = [
       'c_family',
       'c_ali',
@@ -253,30 +260,37 @@ export function installQueueFeed(g: any): void {
       'c_gym',
       'c_neighbors',
     ];
-    D.chats
-      .filter((c) => CORE.includes(c.id))
-      .forEach((c, ci) => {
-        const lg = LANG[c.id] || 'he',
-          d = c.days[0],
-          who = c.participants.filter((p) => p !== c.owner),
-          snd = (k) => who[(ci + k) % who.length] || c.participants[0];
-        const add = (k, t, txt, tr, l) => {
-          const m = { id: 'm' + seq.id++, reactions: [], sender: snd(k), dir: 'in', t, text: txt };
-          if (l && l !== 'he') {
-            m.lang = l;
-            m.tr = tr;
+    data.chats
+      .filter((chat) => CORE.includes(chat.id))
+      .forEach((chat, index) => {
+        const chatLang = LANG[chat.id] || 'he',
+          day = chat.days[0],
+          who = chat.participants.filter((participant) => participant !== chat.owner),
+          sender = (offset) => who[(index + offset) % who.length] || chat.participants[0];
+        const add = (offset, time, text, translation, lang) => {
+          const message = {
+            id: 'm' + sequence.id++,
+            reactions: [],
+            sender: sender(offset),
+            dir: 'in',
+            t: time,
+            text: text,
+          };
+          if (lang && lang !== 'he') {
+            message.lang = lang;
+            message.tr = translation;
           }
-          d.msgs.push(m);
-          touched.add(d);
+          day.msgs.push(message);
+          touched.add(day);
         };
-        const L1 = T1[lg];
-        add(0, '05:10', ...L1[ci % L1.length], lg);
-        add(1, '05:25', ...L1[(ci + 1) % L1.length], lg);
-        if (lg === 'he') {
-          add(2, '05:40', T2[ci % T2.length]);
-          add(3, '05:55', T2[(ci + 3) % T2.length]);
+        const langTexts = TEXTS_BY_LANG[chatLang];
+        add(0, '05:10', ...langTexts[index % langTexts.length], chatLang);
+        add(1, '05:25', ...langTexts[(index + 1) % langTexts.length], chatLang);
+        if (chatLang === 'he') {
+          add(2, '05:40', EXTRA_TEXTS[index % EXTRA_TEXTS.length]);
+          add(3, '05:55', EXTRA_TEXTS[(index + 3) % EXTRA_TEXTS.length]);
         }
       });
-    touched.forEach((d) => d.msgs.sort((a, b) => (a.t || '').localeCompare(b.t || '')));
+    touched.forEach((day) => day.msgs.sort((first, second) => (first.t || '').localeCompare(second.t || '')));
   })();
 }

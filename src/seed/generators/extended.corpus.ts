@@ -5,14 +5,15 @@ import { range } from './range.util';
    Ported verbatim from the Smalltalk prototype. Globals are written to the
    registry object `g` instead of `window`.
    ============================================================ */
-export function installExtendedCorpus(g: any): void {
+export function installExtendedCorpus(globalScope: any): void {
   /* ============================================================
    Smalltalk — extended corpus: 10 more collected targets × 10 chats
    Fictional people & content only. Consumed by data.js via g.STExtra
    ============================================================ */
   (function () {
-    const H = (s) => [...s].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 7);
-    const CC = {
+    const hash = (text) =>
+      [...text].reduce((accumulator, char) => (Math.imul(accumulator, 31) + char.charCodeAt(0)) >>> 0, 7);
+    const COUNTRY_CODES = {
       il: '+972 5',
       ps: '+970 59-',
       jo: '+962 79-',
@@ -21,24 +22,24 @@ export function installExtendedCorpus(g: any): void {
       us: '+1 212-555-',
       fr: '+33 6 ',
     };
-    function phone(id, cc) {
-      const n = String(H(id + 'ph')).padStart(9, '0');
-      if (cc === 'il') {
-        return `+972 5${n[0] % 9}-${n.slice(1, 4)}-${n.slice(4, 8)}`;
+    function phone(id, countryCode) {
+      const digits = String(hash(id + 'ph')).padStart(9, '0');
+      if (countryCode === 'il') {
+        return `+972 5${digits[0] % 9}-${digits.slice(1, 4)}-${digits.slice(4, 8)}`;
       }
-      if (cc === 'ru') {
-        return `+7 9${n.slice(0, 2)}-555-${n.slice(2, 6)}`;
+      if (countryCode === 'ru') {
+        return `+7 9${digits.slice(0, 2)}-555-${digits.slice(2, 6)}`;
       }
-      if (cc === 'uk') {
-        return `+44 7700-${n.slice(0, 6)}`;
+      if (countryCode === 'uk') {
+        return `+44 7700-${digits.slice(0, 6)}`;
       }
-      if (cc === 'us') {
-        return `+1 212-555-${n.slice(0, 4)}`;
+      if (countryCode === 'us') {
+        return `+1 212-555-${digits.slice(0, 4)}`;
       }
-      if (cc === 'fr') {
-        return `+33 6 ${n.slice(0, 2)} ${n.slice(2, 4)} ${n.slice(4, 6)} ${n.slice(6, 8)}`;
+      if (countryCode === 'fr') {
+        return `+33 6 ${digits.slice(0, 2)} ${digits.slice(2, 4)} ${digits.slice(4, 6)} ${digits.slice(6, 8)}`;
       }
-      return CC[cc] + n.slice(0, 3) + '-' + n.slice(3, 7);
+      return COUNTRY_CODES[countryCode] + digits.slice(0, 3) + '-' + digits.slice(3, 7);
     }
     const PEOPLE = [
       // targets
@@ -122,51 +123,56 @@ export function installExtendedCorpus(g: any): void {
     ];
 
     // ---------- message builders ----------
-    const S = (s) => (s === 'r' ? 'requestable' : s === 'u' ? 'unavailable' : s === undefined ? null : 'present');
-    const autoState = (k) => {
-      const v = H(k) % 20;
-      return v < 11 ? 'present' : v < 17 ? 'requestable' : 'unavailable';
+    const stateOf = (code) =>
+      code === 'r' ? 'requestable' : code === 'u' ? 'unavailable' : code === undefined ? null : 'present';
+    const autoState = (key) => {
+      const bucket = hash(key) % 20;
+      return bucket < 11 ? 'present' : bucket < 17 ? 'requestable' : 'unavailable';
     };
-    const at = (kind, name, size, s, x) => ({ attach: Object.assign({ kind, name, size, state: S(s) }, x || {}) });
-    const PDF = (n, sz, pages, s) => at('pdf', n, sz, s, { pages });
-    const DOC = (n, sz, pages, s) => at('doc', n, sz, s, { pages });
-    const PPT = (n, sz, pages, s) => at('ppt', n, sz, s, { pages });
-    const XLS = (n, sz, s) => at('xls', n, sz, s);
-    const CSV = (n, sz, s) => at('csv', n, sz, s);
-    const TXT = (n, sz, s) => at('txt', n, sz, s);
-    const ZIP = (n, sz, files, s) => at('zip', n, sz, s, { files });
-    const I = (n, sz, s) => at('image', n, sz, s);
-    const V = (n, sz, dur, s) => at('video', n, sz, s, { dur });
-    const G = (n, sz) => at('gif', n, sz, '', { dur: '0:03' });
-    const AU = (n, sz, dur, s) => at('audio', n, sz, s, { dur });
-    const MU = (n, sz, dur, artist) => at('music', n, sz, '', { dur, artist });
-    const ptt = { n: 1 };
-    const VN = (dur, s) => {
-      const [m, sec] = dur.split(':').map(Number);
-      const kb = Math.round((m * 60 + sec) * 3.9);
+    const at = (kind, name, size, stateCode, extra) => ({
+      attach: Object.assign({ kind, name, size, state: stateOf(stateCode) }, extra || {}),
+    });
+    const PDF = (name, size, pages, stateCode) => at('pdf', name, size, stateCode, { pages });
+    const DOCUMENT = (name, size, pages, stateCode) => at('doc', name, size, stateCode, { pages });
+    const PPT = (name, size, pages, stateCode) => at('ppt', name, size, stateCode, { pages });
+    const XLS = (name, size, stateCode) => at('xls', name, size, stateCode);
+    const CSV = (name, size, stateCode) => at('csv', name, size, stateCode);
+    const TEXT = (name, size, stateCode) => at('txt', name, size, stateCode);
+    const ZIP = (name, size, files, stateCode) => at('zip', name, size, stateCode, { files });
+    const IMAGE = (name, size, stateCode) => at('image', name, size, stateCode);
+    const VIDEO = (name, size, duration, stateCode) => at('video', name, size, stateCode, { dur: duration });
+    const GIF = (name, size) => at('gif', name, size, '', { dur: '0:03' });
+    const AUDIO = (name, size, duration, stateCode) => at('audio', name, size, stateCode, { dur: duration });
+    const MUSIC = (name, size, duration, artist) => at('music', name, size, '', { dur: duration, artist });
+    const pushToTalk = { n: 1 };
+    const VOICE_NOTE = (duration, stateCode) => {
+      const [minutes, section] = duration.split(':').map(Number);
+      const kilobytes = Math.round((minutes * 60 + section) * 3.9);
       return at(
         'audio',
-        `PTT-20240${9}${String(ptt.n).padStart(2, '0')}-WA${String(ptt.n++).padStart(4, '0')}.opus`,
-        kb > 1000 ? (kb / 1000).toFixed(1) + ' MB' : kb + ' KB',
-        s,
-        { dur, voice: true },
+        `PTT-20240${9}${String(pushToTalk.n).padStart(2, '0')}-WA${String(pushToTalk.n++).padStart(4, '0')}.opus`,
+        kilobytes > 1000 ? (kilobytes / 1000).toFixed(1) + ' MB' : kilobytes + ' KB',
+        stateCode,
+        { dur: duration, voice: true },
       );
     };
-    const CALL = (video, missed, dur) => ({ call: { video: !!video, missed: !!missed, dur: dur || null } });
-    const POLL = (q, opts) => ({ poll: { q, opts: opts.map(([t, n]) => ({ t, n })) } });
-    const LOC = (name, addr, live) => ({ loc: { name, addr, live: !!live } });
-    const CT = (name, ph) => ({ contact: { name, phone: ph } });
-    const LNK = (url, title, desc, site) => ({ link: { url, title, desc, site } });
-    const ST = (e) => ({ sticker: e });
-    const DEL = { deleted: true },
-      RE = { re: true },
-      ED = { edited: true },
-      FW = { fwd: true };
+    const CALL = (video, missed, duration) => ({ call: { video: !!video, missed: !!missed, dur: duration || null } });
+    const POLL = (question, options) => ({
+      poll: { q: question, opts: options.map(([text, votes]) => ({ t: text, n: votes })) },
+    });
+    const LOCATION = (name, address, live) => ({ loc: { name, addr: address, live: !!live } });
+    const CONTACT = (name, phone) => ({ contact: { name, phone: phone } });
+    const LINK = (url, title, desc, site) => ({ link: { url, title, desc, site } });
+    const STICKER = (emoji) => ({ sticker: emoji });
+    const DELETE = { deleted: true },
+      REPLY = { re: true },
+      EDITED = { edited: true },
+      FORWARDED = { fwd: true };
 
     // ---------- targets & their 10 chats ----------
     // chat: [type d|g, app, title|null, [participants], lines]; line: [who(0=target), 'text' or 'orig|translation', ...extras]
-    const T = {};
-    T.michal = {
+    const targets = {};
+    targets.michal = {
       meta: { device: 'iPhone 15 Pro · אוסף פעיל', since: '03.2024' },
       chats: [
         [
@@ -178,8 +184,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'ראית את ההחלטה של השופטת בתיק מרקוביץ?'],
             [0, 'עדיין לא, תשלח?'],
             [1, '', PDF('החלטה_תא_4471-09.pdf', '380 KB', 6)],
-            [0, 'עמוד 4 בעייתי. הם קיבלו את הטענה על ההתיישנות', RE],
-            [1, '', VN('1:47')],
+            [0, 'עמוד 4 בעייתי. הם קיבלו את הטענה על ההתיישנות', REPLY],
+            [1, '', VOICE_NOTE('1:47')],
             [0, 'בוא ניפגש מחר ב-8 לפני הדיון'],
             [1, 'סגור. מביא קפה ☕'],
           ],
@@ -203,8 +209,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'אני בפנים 🙋‍♂️'],
             [2, 'רשימת תיקים פתוחים לרבעון', XLS('תיקים_פתוחים_Q3.xlsx', '96 KB')],
             [0, 'סתיו תוסיפי עמודה של מועד הגשה'],
-            [2, 'בוצע, הוספתי ✔️', ED],
-            [1, '', ST('🎉')],
+            [2, 'בוצע, הוספתי ✔️', EDITED],
+            [1, '', STICKER('🎉')],
           ],
         ],
         [
@@ -213,7 +219,7 @@ export function installExtendedCorpus(g: any): void {
           null,
           ['alon_m'],
           [
-            [1, 'עו״ד אברהם, קיבלתי מכתב מהבנק. זה חמור?', I('מכתב_בנק.jpg', '1.3 MB')],
+            [1, 'עו״ד אברהם, קיבלתי מכתב מהבנק. זה חמור?', IMAGE('מכתב_בנק.jpg', '1.3 MB')],
             [0, 'אל תדאג, זה מכתב התראה סטנדרטי. אני מטפלת'],
             [1, '', CALL(0, 1)],
             [1, 'ניסיתי להתקשר, תחזרי אליי כשתוכלי'],
@@ -230,11 +236,11 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'מיכלי, אמא שואלת אם באים בשישי'],
             [0, 'כן, אבל רק אחרי 8'],
-            [1, '', I('עוגה_של_אמא.jpg', '2.4 MB')],
+            [1, '', IMAGE('עוגה_של_אמא.jpg', '2.4 MB')],
             [0, '😍 תשמרי לי חתיכה'],
-            [1, '', V('נועה_רוקדת.mp4', '24 MB', '0:38')],
-            [0, 'איזו מתוקה!!', RE],
-            [1, '', LOC('הבית של אמא', 'רחוב הזית 7, רמת גן')],
+            [1, '', VIDEO('נועה_רוקדת.mp4', '24 MB', '0:38')],
+            [0, 'איזו מתוקה!!', REPLY],
+            [1, '', LOCATION('הבית של אמא', 'רחוב הזית 7, רמת גן')],
           ],
         ],
         [
@@ -246,7 +252,7 @@ export function installExtendedCorpus(g: any): void {
             [
               1,
               'Hi Michal, attaching the draft share purchase agreement for your review.|היי מיכל, מצרף את טיוטת הסכם רכישת המניות לעיונך.',
-              DOC('SPA_draft_v3.docx', '410 KB', 22),
+              DOCUMENT('SPA_draft_v3.docx', '410 KB', 22),
             ],
             [0, 'Thanks Jonathan. I will send comments by Wednesday.|תודה ג׳ונתן. אשלח הערות עד רביעי.'],
             [
@@ -254,7 +260,7 @@ export function installExtendedCorpus(g: any): void {
               'Great. Also the cap table, for reference.|מעולה. וגם טבלת ההון, לעיון.',
               XLS('cap_table_2024.xlsx', '58 KB'),
             ],
-            [0, '', DOC('SPA_draft_v3_MA_comments.docx', '452 KB', 22)],
+            [0, '', DOCUMENT('SPA_draft_v3_MA_comments.docx', '452 KB', 22)],
             [1, 'Received. Can we do a video call tomorrow?|התקבל. אפשר שיחת וידאו מחר?'],
             [0, '', CALL(1, 0, '42:10')],
           ],
@@ -269,8 +275,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'أهلاً أستاذة، أرسلي لي الملف وسأبدأ اليوم.|שלום עורכת הדין, שלחי לי את הקובץ ואתחיל היום.'],
             [0, '', PDF('תצהיר_עד_3.pdf', '220 KB', 4)],
             [1, 'وصل. الترجمة ستكون جاهزة الخميس.|הגיע. התרגום יהיה מוכן ביום חמישי.'],
-            [1, '', DOC('תצהיר_תרגום_ערבית.docx', '180 KB', 5, 'r')],
-            [1, '', VN('0:52')],
+            [1, '', DOCUMENT('תצהיר_תרגום_ערבית.docx', '180 KB', 5, 'r')],
+            [1, '', VOICE_NOTE('0:52')],
             [0, 'תודה רבה 🙏'],
           ],
         ],
@@ -286,7 +292,7 @@ export function installExtendedCorpus(g: any): void {
             [
               3,
               '',
-              LNK(
+              LINK(
                 'https://school-gan.example/trip',
                 'טיול שנתי — שכבה ג׳',
                 'פרטים, מסלול ורשימת ציוד',
@@ -294,8 +300,8 @@ export function installExtendedCorpus(g: any): void {
               ),
             ],
             [0, 'שילמתי 👍'],
-            [4, '', ST('🙏')],
-            [2, '', DEL],
+            [4, '', STICKER('🙏')],
+            [2, '', DELETE],
           ],
         ],
         [
@@ -306,11 +312,11 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'מיכל, מישהו התקשר למשרד ושאל עלייך. לא הזדהה'],
             [0, 'מה הוא רצה?'],
-            [1, 'ביקש לדעת מתי את בבית משפט. הקלטתי את השיחה', AU('שיחה_נכנסת_1043.m4a', '2.2 MB', '2:36')],
+            [1, 'ביקש לדעת מתי את בבית משפט. הקלטתי את השיחה', AUDIO('שיחה_נכנסת_1043.m4a', '2.2 MB', '2:36')],
             [0, 'תשלחי לי גם את המספר'],
-            [1, '', CT('לא מזוהה', '+972 55-970-1234')],
+            [1, '', CONTACT('לא מזוהה', '+972 55-970-1234')],
             [0, 'אל תספרי לאף אחד בינתיים'],
-            [1, '', DEL],
+            [1, '', DELETE],
           ],
         ],
         [
@@ -322,7 +328,7 @@ export function installExtendedCorpus(g: any): void {
             [
               2,
               'מאמר מעניין על AI בבתי משפט',
-              LNK(
+              LINK(
                 'https://legalnews.example/ai-courts',
                 'AI בבתי המשפט: לאן?',
                 'סקירה של כלים חדשים לניתוח פסיקה',
@@ -354,15 +360,15 @@ export function installExtendedCorpus(g: any): void {
             [0, 'שלום שמעון, במה אפשר לעזור?'],
             [1, 'קונה דירה בחולון, צריך בדיקת נסח טאבו', PDF('נסח_טאבו_6130.pdf', '310 KB', 3)],
             [0, 'יש הערת אזהרה לטובת בנק. צריך לבדוק'],
-            [1, 'תמונות של החוזה, סליחה על האיכות', I('חוזה_עמוד1.jpg', '1.8 MB')],
-            [1, '', I('חוזה_עמוד2.jpg', '1.7 MB')],
+            [1, 'תמונות של החוזה, סליחה על האיכות', IMAGE('חוזה_עמוד1.jpg', '1.8 MB')],
+            [1, '', IMAGE('חוזה_עמוד2.jpg', '1.7 MB')],
             [0, 'אעבור ואחזור אליך עד מחר'],
           ],
         ],
       ],
     };
 
-    T.yonatan = {
+    targets.yonatan = {
       meta: { device: 'Pixel 8 · אוסף פעיל', since: '04.2024' },
       chats: [
         [
@@ -371,10 +377,10 @@ export function installExtendedCorpus(g: any): void {
           'Nimbus — Eng 🛠️',
           ['ido', 'pavel', 'keren'],
           [
-            [1, 'הדיפלוי נפל בלילה, הלוג מצורף', TXT('deploy_error_0312.log', '48 KB')],
+            [1, 'הדיפלוי נפל בלילה, הלוג מצורף', TEXT('deploy_error_0312.log', '48 KB')],
             [2, 'Checked, it’s a migration lock. Fixing.|בדקתי, זו נעילת מיגרציה. מתקן.'],
             [0, 'תעדכנו כשזה עולה'],
-            [2, '', I('grafana_spike.png', '640 KB')],
+            [2, '', IMAGE('grafana_spike.png', '640 KB')],
             [1, 'עלה ✅ הלטנסי חזר לנורמה'],
             [3, 'כל הכבוד צוות 👏'],
             [2, '', ZIP('hotfix_1.4.2.zip', '3.8 MB', 12)],
@@ -389,8 +395,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'יונתן, המשקיעים רוצים דמו ביום שלישי'],
             [0, 'זה צפוף. נוכל להראות את הפיצ׳ר החדש חלקית'],
             [1, 'המצגת, תעבור על שקף 7', PPT('Nimbus_SeriesA.pptx', '12.3 MB', 24)],
-            [0, 'המספרים בשקף 7 לא מעודכנים', RE],
-            [1, '', VN('2:03')],
+            [0, 'המספרים בשקף 7 לא מעודכנים', REPLY],
+            [1, '', VOICE_NOTE('2:03')],
             [1, 'ואל תזכיר את העזיבה של איתמר'],
             [0, 'מובן'],
           ],
@@ -410,7 +416,7 @@ export function installExtendedCorpus(g: any): void {
             [
               1,
               '',
-              LNK(
+              LINK(
                 'https://calendly.example/priya-shah',
                 'Meeting with Priya Shah',
                 '30 min · Video call',
@@ -429,11 +435,11 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'תקנה חלב בדרך הביתה 🥛'],
             [0, 'אוקי. עוד משהו?'],
-            [1, '', TXT('רשימת_קניות.txt', '1 KB')],
-            [1, '', I('גלי_בגן.jpg', '2.9 MB')],
+            [1, '', TEXT('רשימת_קניות.txt', '1 KB')],
+            [1, '', IMAGE('גלי_בגן.jpg', '2.9 MB')],
             [0, '❤️❤️'],
             [1, 'אתה שוב חוזר מאוחר?'],
-            [0, 'עד 8 אני בבית, מבטיח', ED],
+            [0, 'עד 8 אני בבית, מבטיח', EDITED],
           ],
         ],
         [
@@ -464,14 +470,14 @@ export function installExtendedCorpus(g: any): void {
             [
               1,
               'Готово. Ссылка ниже.|מוכן. הקישור למטה.',
-              LNK(
+              LINK(
                 'https://git.nimbus.example/pr/1882',
                 'PR #1882 · payments refactor',
                 '+1,204 −877 · 34 files',
                 'git.nimbus.example',
               ),
             ],
-            [1, '', VN('0:44')],
+            [1, '', VOICE_NOTE('0:44')],
             [0, 'עברתי, יש כמה הערות קטנות'],
             [1, 'Хорошо, исправлю завтра утром.|בסדר, אתקן מחר בבוקר.'],
           ],
@@ -484,8 +490,8 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'מי יכול לאסוף מחר ב-16?'],
             [3, 'אני יכולה לקחת שניים'],
-            [2, '', I('יצירה_של_הילדים.jpg', '3.1 MB')],
-            [4, '', ST('😂')],
+            [2, '', IMAGE('יצירה_של_הילדים.jpg', '3.1 MB')],
+            [4, '', STICKER('😂')],
             [0, 'תודה אורית!'],
             [
               1,
@@ -506,10 +512,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'אחי, קיבלתי הצעה מחברה אחרת'],
             [0, 'וואו. בוא נדבר לפני שאתה מחליט'],
-            [1, 'הם מציעים 20% יותר', I('offer_letter.png', '480 KB', 'r')],
+            [1, 'הם מציעים 20% יותר', IMAGE('offer_letter.png', '480 KB', 'r')],
             [0, '', CALL(0, 0, '18:22')],
             [1, 'תודה על השיחה, אחשוב על זה'],
-            [1, '', DEL],
+            [1, '', DELETE],
           ],
         ],
         [
@@ -524,7 +530,7 @@ export function installExtendedCorpus(g: any): void {
             [
               4,
               '',
-              LNK(
+              LINK(
                 'https://blog.example/infra-costs',
                 'Cutting infra costs by 40%',
                 'A practical guide for startups',
@@ -532,7 +538,7 @@ export function installExtendedCorpus(g: any): void {
               ),
             ],
             [3, 'Meetup deck from last week.|המצגת מהמפגש בשבוע שעבר.', PPT('CTO_meetup_sept.pptx', '8.8 MB', 30)],
-            [1, '', G('mind_blown.gif', '1.1 MB')],
+            [1, '', GIF('mind_blown.gif', '1.1 MB')],
           ],
         ],
         [
@@ -546,14 +552,14 @@ export function installExtendedCorpus(g: any): void {
             [1, '', PDF('Daniel_Katz_CV.pdf', '190 KB', 2)],
             [0, 'נראה טוב. מה התעריף?'],
             [1, '250 לשעה, גמיש לפרויקט ארוך'],
-            [1, '', LNK('https://github.example/dkatz', 'dkatz · GitHub', '42 repositories', 'github.example')],
+            [1, '', LINK('https://github.example/dkatz', 'dkatz · GitHub', '42 repositories', 'github.example')],
             [0, 'נקבע ראיון ליום ראשון'],
           ],
         ],
       ],
     };
 
-    T.rami = {
+    targets.rami = {
       meta: { device: 'Galaxy S23 · אוסף פעיל', since: '06.2024' },
       chats: [
         [
@@ -562,12 +568,12 @@ export function installExtendedCorpus(g: any): void {
           'مطعم الزيتونة — الفريق',
           ['sami', 'hala', 'tariq'],
           [
-            [2, 'صباح الخير، الطلبية وصلت ناقصة.|בוקר טוב, ההזמנה הגיעה חסרה.', I('invoice_fadi.jpg', '1.4 MB')],
+            [2, 'صباح الخير، الطلبية وصلت ناقصة.|בוקר טוב, ההזמנה הגיעה חסרה.', IMAGE('invoice_fadi.jpg', '1.4 MB')],
             [1, 'ينقص كيسين طحين وصندوق طماطم.|חסרים שני שקי קמח וארגז עגבניות.'],
             [0, 'سأتصل بفادي الآن.|אתקשר לפאדי עכשיו.'],
             [2, 'جدول الورديات للأسبوع القادم.|לוח המשמרות לשבוע הבא.', XLS('ورديات_اكتوبر.xlsx', '44 KB')],
             [3, 'أنا ما بقدر يوم الجمعة.|אני לא יכול ביום שישי.'],
-            [1, '', V('طبق_جديد.mp4', '31 MB', '0:57')],
+            [1, '', VIDEO('طبق_جديد.mp4', '31 MB', '0:57')],
             [0, 'رائع يا سامي 👌|מעולה סאמי 👌'],
           ],
         ],
@@ -579,10 +585,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'رامي، لا تنسى موعد الطبيب الساعة ٥.|ראמי, אל תשכח את התור לרופא בשעה 5.'],
             [0, 'تمام حبيبتي.|בסדר אהובתי.'],
-            [1, '', VN('0:31')],
-            [1, '', I('الأولاد_في_الحديقة.jpg', '2.6 MB')],
+            [1, '', VOICE_NOTE('0:31')],
+            [1, '', IMAGE('الأولاد_في_الحديقة.jpg', '2.6 MB')],
             [0, '❤️'],
-            [1, '', LOC('عيادة د. خليل', 'شارع الجبل 22، حيفا')],
+            [1, '', LOCATION('عيادة د. خليل', 'شارع الجبل 22، حيفا')],
           ],
         ],
         [
@@ -594,9 +600,9 @@ export function installExtendedCorpus(g: any): void {
             [0, 'فادي، الطلبية ناقصة مرة ثانية.|פאדי, ההזמנה שוב חסרה.'],
             [1, 'آسف أخي، مشكلة بالمستودع. أبعث الباقي بكرة.|סליחה אחי, בעיה במחסן. אשלח את השאר מחר.'],
             [1, '', PDF('فاتورة_3381.pdf', '120 KB', 2)],
-            [0, 'السعر أعلى من المتفق عليه.|המחיר גבוה ממה שסוכם.', RE],
+            [0, 'السعر أعلى من المتفق عليه.|המחיר גבוה ממה שסוכם.', REPLY],
             [1, '', CALL(0, 1)],
-            [1, '', VN('1:12')],
+            [1, '', VOICE_NOTE('1:12')],
             [0, 'ماشي، بس آخر مرة.|בסדר, אבל פעם אחרונה.'],
           ],
         ],
@@ -608,7 +614,7 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'ראמי שלום, שכר הדירה של אוקטובר עוד לא נכנס'],
             [0, 'שלום מוטי, אעביר היום. היה עיכוב בבנק'],
-            [0, '', I('אישור_העברה.png', '210 KB')],
+            [0, '', IMAGE('אישור_העברה.png', '210 KB')],
             [1, 'קיבלתי תודה. ולגבי חידוש החוזה?'],
             [1, '', PDF('חוזה_שכירות_2025.pdf', '640 KB', 9)],
             [0, 'אעבור עם עורך דין ואחזור אליך'],
@@ -623,8 +629,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'يا ابن العم، في شغل جديد بالجملة، مهتم؟|בן דוד, יש עבודה חדשה בסיטונאות, מעוניין?'],
             [0, 'شو نوع الشغل؟|איזה סוג עבודה?'],
             [1, 'مش هون. نحكي وجهاً لوجه.|לא כאן. נדבר פנים מול פנים.'],
-            [1, '', LOC('موقف السيارات', 'المنطقة الصناعية، عكا', 1)],
-            [0, '', DEL],
+            [1, '', LOCATION('موقف السيارات', 'المنطقة الصناعية، عكا', 1)],
+            [0, '', DELETE],
             [1, '', CALL(1, 1)],
           ],
         ],
@@ -635,10 +641,10 @@ export function installExtendedCorpus(g: any): void {
           ['reem', 'tariq', 'salma'],
           [
             [3, 'مبروك لأختي سلمى على التخرج 🎓|מזל טוב לאחותי סלמה על סיום הלימודים 🎓'],
-            [2, '', I('تخرج_سلمى.jpg', '3.3 MB')],
-            [1, '', V('حفلة_التخرج.mp4', '48 MB', '2:10', 'r')],
+            [2, '', IMAGE('تخرج_سلمى.jpg', '3.3 MB')],
+            [1, '', VIDEO('حفلة_التخرج.mp4', '48 MB', '2:10', 'r')],
             [0, 'ألف مبروك! 🎉|מזל טוב ענק! 🎉'],
-            [3, '', ST('🥳')],
+            [3, '', STICKER('🥳')],
             [
               2,
               '',
@@ -657,10 +663,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'رامي، في زبون اشتكى على التسمم.|ראמי, לקוח התלונן על הרעלה.'],
             [0, 'متى؟|מתי?'],
-            [1, 'أمس بالليل. هذي رسالته.|אתמול בלילה. זו ההודעה שלו.', I('شكوى_زبون.png', '380 KB')],
-            [1, '', DOC('تقرير_المطبخ.docx', '95 KB', 3)],
+            [1, 'أمس بالليل. هذي رسالته.|אתמול בלילה. זו ההודעה שלו.', IMAGE('شكوى_زبون.png', '380 KB')],
+            [1, '', DOCUMENT('تقرير_المطبخ.docx', '95 KB', 3)],
             [0, 'لا تردي عليه، أنا بتصل.|אל תעני לו, אני אתקשר.'],
-            [1, '', VN('0:58')],
+            [1, '', VOICE_NOTE('0:58')],
           ],
         ],
         [
@@ -670,11 +676,11 @@ export function installExtendedCorpus(g: any): void {
           ['fadi', 'ahmad', 'firas', 'sami'],
           [
             [1, 'أسعار الخضار لهذا الأسبوع.|מחירי הירקות לשבוע זה.', PDF('اسعار_الخضار.pdf', '88 KB', 1)],
-            [2, 'عندي زيت زيتون بسعر خاص.|יש לי שמן זית במחיר מיוחד.', I('زيت_زيتون.jpg', '1.1 MB')],
+            [2, 'عندي زيت زيتون بسعر خاص.|יש לי שמן זית במחיר מיוחד.', IMAGE('زيت_زيتون.jpg', '1.1 MB')],
             [0, 'كم التنكة؟|כמה הפח?'],
             [2, '٢٨٠ شيكل للتنكة.|280 ש״ח לפח.'],
-            [3, '', CT('فراس عثمان', '+970 59-661-3309')],
-            [4, '', G('thumbs_up.gif', '620 KB')],
+            [3, '', CONTACT('فراس عثمان', '+970 59-661-3309')],
+            [4, '', GIF('thumbs_up.gif', '620 KB')],
           ],
         ],
         [
@@ -683,10 +689,10 @@ export function installExtendedCorpus(g: any): void {
           'سامي — الشيف',
           ['sami'],
           [
-            [1, 'شيف، جربت وصفة جديدة للمقلوبة.|שף, ניסיתי מתכון חדש למקלובה.', I('مقلوبة.jpg', '2.2 MB')],
+            [1, 'شيف، جربت وصفة جديدة للمقلوبة.|שף, ניסיתי מתכון חדש למקלובה.', IMAGE('مقلوبة.jpg', '2.2 MB')],
             [0, 'شكلها رائع! ضيفها للمنيو.|נראית מעולה! תוסיף לתפריט.'],
-            [1, '', DOC('منيو_الخريف.docx', '1.2 MB', 4)],
-            [0, '', MU('موسيقى_المطعم.mp3', '6.2 MB', '4:12', 'فرقة الزيتونة')],
+            [1, '', DOCUMENT('منيو_الخريف.docx', '1.2 MB', 4)],
+            [0, '', MUSIC('موسيقى_المطعم.mp3', '6.2 MB', '4:12', 'فرقة الزيتونة')],
             [1, '😂 هاي الأغنية كل يوم؟|😂 השיר הזה כל יום?'],
           ],
         ],
@@ -705,7 +711,7 @@ export function installExtendedCorpus(g: any): void {
       ],
     };
 
-    T.nadia = {
+    targets.nadia = {
       meta: { device: 'iPhone 14 · אוסף פעיל', since: '05.2024' },
       chats: [
         [
@@ -718,7 +724,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'نادية، ممكن نبدّل الخميس؟|נדיה, אפשר להחליף את חמישי?'],
             [0, 'تمام، بأخذ الخميس وأنت السبت.|בסדר, אקח את חמישי ואתה את שבת.'],
             [3, 'מישהו ראה את המטען שלי בחדר רופאים?'],
-            [2, '', I('charger.jpg', '900 KB')],
+            [2, '', IMAGE('charger.jpg', '900 KB')],
             [3, 'תודה מונה ❤️'],
             [
               1,
@@ -752,10 +758,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'نادية، متى بتخلصي؟|נדיה, מתי את מסיימת?'],
             [0, 'مناوبة طويلة، بعد ١١.|תורנות ארוכה, אחרי 11.'],
-            [1, '', VN('0:22')],
-            [1, '', I('العشاء.jpg', '1.9 MB')],
+            [1, '', VOICE_NOTE('0:22')],
+            [1, '', IMAGE('العشاء.jpg', '1.9 MB')],
             [0, '😋 احفظ لي شوي.|😋 תשמור לי קצת.'],
-            [1, '', LOC('الموقف', 'مستشفى الشمال — مدخل ب')],
+            [1, '', LOCATION('الموقف', 'مستشفى الشمال — مدخل ب')],
           ],
         ],
         [
@@ -771,7 +777,7 @@ export function installExtendedCorpus(g: any): void {
             ],
             [0, 'كلها طبيعية ما عدا فيتامين د.|הכל תקין חוץ מוויטמין D.'],
             [1, 'الحمد لله 🙏|תודה לאל 🙏'],
-            [1, '', I('وصفة.jpg', '700 KB')],
+            [1, '', IMAGE('وصفة.jpg', '700 KB')],
             [0, 'خذي حبة كل يوم لمدة شهرين.|קחי כדור כל יום במשך חודשיים.'],
           ],
         ],
@@ -784,9 +790,9 @@ export function installExtendedCorpus(g: any): void {
             [1, 'נדיה, שמעת על הביקורת של משרד הבריאות?'],
             [0, 'כן, ביום רביעי. מה צריך להכין?'],
             [1, 'רשימת הנהלים המעודכנת', PDF('נהלי_מיון_2024.pdf', '1.8 MB', 26)],
-            [1, '', DOC('צ׳קליסט_ביקורת.docx', '64 KB', 2)],
+            [1, '', DOCUMENT('צ׳קליסט_ביקורת.docx', '64 KB', 2)],
             [0, 'תודה אורית, את מלאך'],
-            [1, '', ST('😇')],
+            [1, '', STICKER('😇')],
           ],
         ],
         [
@@ -797,9 +803,9 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'المريض في غرفة ٤ حالته ساءت.|המטופל בחדר 4 מצבו החמיר.'],
             [0, 'أنا جاية حالاً.|אני באה מיד.'],
-            [1, '', I('ECG_room4.jpg', '1.2 MB')],
-            [0, 'اطلب تحليل تروبونين فوراً.|תזמין בדיקת טרופונין מיד.', RE],
-            [1, '', VN('0:39')],
+            [1, '', IMAGE('ECG_room4.jpg', '1.2 MB')],
+            [0, 'اطلب تحليل تروبونين فوراً.|תזמין בדיקת טרופונין מיד.', REPLY],
+            [1, '', VOICE_NOTE('0:39')],
             [1, 'تم نقله للعناية.|הועבר לטיפול נמרץ.'],
           ],
         ],
@@ -812,7 +818,7 @@ export function installExtendedCorpus(g: any): void {
             [
               1,
               'New paper on sepsis biomarkers.|מאמר חדש על סמנים ביולוגיים לאלח דם.',
-              LNK(
+              LINK(
                 'https://journal.example/sepsis-2024',
                 'Early sepsis biomarkers: a meta-analysis',
                 'Journal of Emergency Care · 2024',
@@ -832,11 +838,11 @@ export function installExtendedCorpus(g: any): void {
           ['mona', 'salma', 'reem', 'hala'],
           [
             [1, 'مين جاية على العرس السبت؟|מי באה לחתונה בשבת?'],
-            [3, '', I('فستان.jpg', '2.0 MB')],
+            [3, '', IMAGE('فستان.jpg', '2.0 MB')],
             [2, 'حلو كتير! 😍|יפה מאוד! 😍'],
             [0, 'أنا عندي مناوبة 😢|יש לי תורנות 😢'],
-            [4, '', V('رقصة.mp4', '19 MB', '0:29')],
-            [1, '', ST('💃')],
+            [4, '', VIDEO('رقصة.mp4', '19 MB', '0:29')],
+            [1, '', STICKER('💃')],
           ],
         ],
         [
@@ -848,7 +854,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'دكتورة، في نقص بأدوية التخدير.|דוקטורית, יש מחסור בתרופות הרדמה.'],
             [0, 'ابعتي لي القائمة.|שלחי לי את הרשימה.'],
             [1, '', XLS('نقص_ادوية.xlsx', '33 KB')],
-            [1, '', I('خزانة_الادوية.jpg', '1.5 MB', 'u')],
+            [1, '', IMAGE('خزانة_الادوية.jpg', '1.5 MB', 'u')],
             [0, 'رح أحكي مع الإدارة.|אדבר עם ההנהלה.'],
           ],
         ],
@@ -863,7 +869,7 @@ export function installExtendedCorpus(g: any): void {
               'دكتورة نادية، أنا صحفي. ممكن مقابلة عن الضغط بالمستشفيات؟|ד״ר נדיה, אני עיתונאי. אפשר ראיון על העומס בבתי החולים?',
             ],
             [0, 'بدي إذن من الإدارة أولاً.|אני צריכה אישור מההנהלה קודם.'],
-            [1, 'مفهوم. هذي الأسئلة مسبقاً.|מובן. אלה השאלות מראש.', DOC('اسئلة_المقابلة.docx', '40 KB', 2)],
+            [1, 'مفهوم. هذي الأسئلة مسبقاً.|מובן. אלה השאלות מראש.', DOCUMENT('اسئلة_المقابلة.docx', '40 KB', 2)],
             [1, '', CALL(0, 1)],
             [0, 'لا تنشر اسمي.|אל תפרסם את שמי.'],
           ],
@@ -871,7 +877,7 @@ export function installExtendedCorpus(g: any): void {
       ],
     };
 
-    T.alexei = {
+    targets.alexei = {
       meta: { device: 'OnePlus 11 · אוסף חלקי', since: '07.2024' },
       chats: [
         [
@@ -880,12 +886,12 @@ export function installExtendedCorpus(g: any): void {
           'Кузнецов IT — команда',
           ['igor', 'nikita', 'daniel'],
           [
-            [1, 'Сервер клиента опять упал ночью.|השרת של הלקוח שוב נפל בלילה.', TXT('syslog_0914.log', '120 KB')],
-            [2, 'Похоже на переполнение диска.|נראה כמו דיסק מלא.', I('df_output.png', '210 KB')],
+            [1, 'Сервер клиента опять упал ночью.|השרת של הלקוח שוב נפל בלילה.', TEXT('syslog_0914.log', '120 KB')],
+            [2, 'Похоже на переполнение диска.|נראה כמו דיסק מלא.', IMAGE('df_output.png', '210 KB')],
             [0, 'Никита, почисти логи и поставь алерт.|ניקיטה, תנקה לוגים ותגדיר התראה.'],
             [3, 'שלחתי סקריפט לניטור', ZIP('monitoring.zip', '860 KB', 5)],
             [2, 'Готово ✅|מוכן ✅'],
-            [1, '', ST('🔥')],
+            [1, '', STICKER('🔥')],
           ],
         ],
         [
@@ -896,10 +902,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'Лёша, ты заберёшь Соню из школы?|לשה, תאסוף את סוניה מבית הספר?'],
             [0, 'Да, в 15:30.|כן, ב-15:30.'],
-            [1, '', I('Соня_рисунок.jpg', '1.7 MB')],
+            [1, '', IMAGE('Соня_рисунок.jpg', '1.7 MB')],
             [0, 'Какая красота! ❤️|איזה יופי! ❤️'],
-            [1, '', VN('0:48')],
-            [1, '', LOC('Школа №5', 'ул. Герцль 40, Ашдод')],
+            [1, '', VOICE_NOTE('0:48')],
+            [1, '', LOCATION('Школа №5', 'ул. Герцль 40, Ашдод')],
           ],
         ],
         [
@@ -928,10 +934,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'Сыночек, как ты? Почему не звонишь?|בני, מה שלומך? למה אתה לא מתקשר?'],
             [0, 'Мам, много работы. Позвоню вечером.|אמא, הרבה עבודה. אתקשר בערב.'],
-            [1, '', VN('2:14')],
-            [1, '', I('дача_урожай.jpg', '3.0 MB')],
+            [1, '', VOICE_NOTE('2:14')],
+            [1, '', IMAGE('дача_урожай.jpg', '3.0 MB')],
             [0, '', CALL(1, 0, '12:48')],
-            [1, '', ST('😘')],
+            [1, '', STICKER('😘')],
           ],
         ],
         [
@@ -943,8 +949,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Клиент из Хайфы хочет платить наличными.|הלקוח מחיפה רוצה לשלם במזומן.'],
             [0, 'Нет, только по счёту.|לא, רק דרך חשבונית.'],
             [1, 'Он предлагает скидку за это.|הוא מציע הנחה על זה.'],
-            [0, 'Я сказал нет.|אמרתי לא.', ED],
-            [1, '', DEL],
+            [0, 'Я сказал нет.|אמרתי לא.', EDITED],
+            [1, '', DELETE],
             [1, '', CALL(0, 1)],
           ],
         ],
@@ -955,10 +961,10 @@ export function installExtendedCorpus(g: any): void {
           ['nikita'],
           [
             [1, 'Алексей, можно вопрос по Docker?|אלכסיי, אפשר שאלה על Docker?'],
-            [1, '', I('docker_error.png', '330 KB')],
+            [1, '', IMAGE('docker_error.png', '330 KB')],
             [0, 'Проверь порт, он занят.|תבדוק את הפורט, הוא תפוס.'],
             [1, 'Заработало, спасибо!|עבד, תודה!'],
-            [1, '', G('dancing_cat.gif', '980 KB')],
+            [1, '', GIF('dancing_cat.gif', '980 KB')],
           ],
         ],
         [
@@ -974,7 +980,7 @@ export function installExtendedCorpus(g: any): void {
             ],
             [2, 'Сколько денег давать детям?|כמה כסף לתת לילדים?'],
             [1, '20 шекелей достаточно.|20 שקלים מספיק.'],
-            [3, '', I('класс_фото.jpg', '2.5 MB')],
+            [3, '', IMAGE('класс_фото.jpg', '2.5 MB')],
             [0, 'Спасибо!|תודה!'],
           ],
         ],
@@ -986,9 +992,9 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'אלכסיי, המלצתי עליך ליונתן מנימבוס'],
             [0, 'תודה אחי! מה הוא צריך?'],
-            [1, 'בעיקר קוברנטיס. שולח לך את הדרישות', DOC('Nimbus_DevOps_req.docx', '88 KB', 4)],
+            [1, 'בעיקר קוברנטיס. שולח לך את הדרישות', DOCUMENT('Nimbus_DevOps_req.docx', '88 KB', 4)],
             [0, 'נראה טוב, אדבר איתו'],
-            [1, '', ST('🤝')],
+            [1, '', STICKER('🤝')],
           ],
         ],
         [
@@ -999,7 +1005,7 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'מחפשים מישהו ל-Azure, פרויקט של 3 חודשים'],
             [3, 'Кто-нибудь знает хорошего бухгалтера для фрилансеров?|מישהו מכיר רואה חשבון טוב לפרילנסרים?'],
-            [4, '', CT('תמר פרץ — רו״ח', '+972 50-918-2276')],
+            [4, '', CONTACT('תמר פרץ — רו״ח', '+972 50-918-2276')],
             [0, 'אני מעוניין ב-Azure, שלח פרטים'],
             [1, '', PDF('Azure_project_brief.pdf', '420 KB', 6)],
             [
@@ -1027,14 +1033,14 @@ export function installExtendedCorpus(g: any): void {
             [
               1,
               '',
-              LNK(
+              LINK(
                 'https://travel-sample.example',
                 'Sunny Tours — Discover the world',
                 'Travel agency website',
                 'travel-sample.example',
               ),
             ],
-            [1, '', I('логотип.png', '180 KB')],
+            [1, '', IMAGE('логотип.png', '180 KB')],
             [0, 'Пришлю предложение до пятницы.|אשלח הצעה עד שישי.'],
             [0, '', PDF('Предложение_сайт.pdf', '540 KB', 7)],
           ],
@@ -1042,7 +1048,7 @@ export function installExtendedCorpus(g: any): void {
       ],
     };
 
-    T.irina = {
+    targets.irina = {
       meta: { device: 'Galaxy A35 · אוסף פעיל', since: '06.2024' },
       chats: [
         [
@@ -1055,7 +1061,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Список пассажиров.|רשימת הנוסעים.', XLS('пассажиры_Тбилиси.xlsx', '56 KB')],
             [3, 'Отель прислал ваучеры.|המלון שלח שוברים.', ZIP('vouchers_tbilisi.zip', '4.2 MB', 24)],
             [0, 'Отлично. Света, отправь клиентам.|מצוין. סבטה, שלחי ללקוחות.'],
-            [1, '', ST('👌')],
+            [1, '', STICKER('👌')],
             [
               2,
               '',
@@ -1078,8 +1084,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'ל-18 במקום ה-15'],
             [0, '', PDF('כרטיס_טיסה_ETM.pdf', '180 KB', 2)],
             [1, 'תודה רבה! ומה עם המלון?'],
-            [0, '', I('מלון_אילת.jpg', '2.1 MB')],
-            [1, '', VN('0:36')],
+            [0, '', IMAGE('מלון_אילת.jpg', '2.1 MB')],
+            [1, '', VOICE_NOTE('0:36')],
           ],
         ],
         [
@@ -1095,7 +1101,7 @@ export function installExtendedCorpus(g: any): void {
             ],
             [0, 'Interesting. Minimum group size?|מעניין. מה גודל הקבוצה המינימלי?'],
             [1, 'Fifteen people, breakfast included.|חמישה עשר אנשים, כולל ארוחת בוקר.'],
-            [1, '', V('hotel_tour.mp4', '66 MB', '3:05', 'r')],
+            [1, '', VIDEO('hotel_tour.mp4', '66 MB', '3:05', 'r')],
             [0, 'I will check with my clients.|אבדוק עם הלקוחות שלי.'],
           ],
         ],
@@ -1109,7 +1115,7 @@ export function installExtendedCorpus(g: any): void {
             [0, 'Сколько?|כמה?'],
             [1, 'Около 60 тысяч. Вот выписка.|בערך 60 אלף. הנה הדוח.', PDF('выписка_авиа.pdf', '230 KB', 3)],
             [0, 'Переведи часть с личного счёта.|תעביר חלק מהחשבון האישי.'],
-            [1, '', DEL],
+            [1, '', DELETE],
             [1, '', CALL(0, 1)],
             [1, 'Перезвони срочно.|תתקשרי בדחיפות.'],
           ],
@@ -1122,11 +1128,11 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'מה נשמע יפה? 😊'],
             [0, 'עמוס, יום מטורף במשרד'],
-            [1, '', I('שקיעה_בחוף.jpg', '2.7 MB')],
-            [1, '', MU('השיר_שלנו.mp3', '4.8 MB', '3:41', 'להקת הים')],
+            [1, '', IMAGE('שקיעה_בחוף.jpg', '2.7 MB')],
+            [1, '', MUSIC('השיר_שלנו.mp3', '4.8 MB', '3:41', 'להקת הים')],
             [0, '❤️ בא לי חופש'],
             [1, 'אז אולי נזמין לנו טיול? את הרי סוכנת 😉'],
-            [0, '', ST('😂')],
+            [0, '', STICKER('😂')],
           ],
         ],
         [
@@ -1136,10 +1142,10 @@ export function installExtendedCorpus(g: any): void {
           ['yulia'],
           [
             [1, 'Ирина, клиентка жалуется на номер в отеле.|אירינה, לקוחה מתלוננת על החדר במלון.'],
-            [1, '', I('номер_отель.jpg', '1.6 MB')],
-            [1, '', V('номер_видео.mp4', '12 MB', '0:25')],
+            [1, '', IMAGE('номер_отель.jpg', '1.6 MB')],
+            [1, '', VIDEO('номер_видео.mp4', '12 MB', '0:25')],
             [0, 'Позвоню в отель, пусть поменяют.|אתקשר למלון, שיחליפו.'],
-            [1, '', VN('1:05')],
+            [1, '', VOICE_NOTE('1:05')],
           ],
         ],
         [
@@ -1156,8 +1162,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Встреча в аэропорту в 04:30, терминал 3.|מפגש בשדה התעופה ב-04:30, טרמינל 3.'],
             [3, 'אפשר לקבל את זה גם בעברית?'],
             [0, '', PDF('תוכנית_באטומי.pdf', '2.3 MB', 6)],
-            [2, '', LOC('Терминал 3', 'Аэропорт Бен-Гурион')],
-            [4, '', ST('✈️')],
+            [2, '', LOCATION('Терминал 3', 'Аэропорт Бен-Гурион')],
+            [4, '', STICKER('✈️')],
           ],
         ],
         [
@@ -1167,7 +1173,7 @@ export function installExtendedCorpus(g: any): void {
           ['sveta'],
           [
             [1, 'Ира, ты видела отзывы в гугле?|אירה, ראית את הביקורות בגוגל?'],
-            [1, '', I('отзывы.png', '520 KB')],
+            [1, '', IMAGE('отзывы.png', '520 KB')],
             [0, 'Да, кто-то пишет специально.|כן, מישהו כותב בכוונה.'],
             [1, 'Похоже на конкурентов.|נראה כמו המתחרים.'],
             [0, 'Собери скриншоты для юриста.|תאספי צילומי מסך לעורך הדין.'],
@@ -1188,7 +1194,7 @@ export function installExtendedCorpus(g: any): void {
             [
               1,
               'Two adults, two kids. Budget in the brief.|שני מבוגרים, שני ילדים. התקציב בתקציר.',
-              DOC('Relocation_brief.docx', '72 KB', 3),
+              DOCUMENT('Relocation_brief.docx', '72 KB', 3),
             ],
             [0, '', PPT('Relocation_offer.pptx', '5.6 MB', 12)],
             [1, 'Perfect, thank you!|מושלם, תודה!'],
@@ -1203,14 +1209,14 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Ира, привет! Мы с Димой летим в Тель-Авив 20-го.|אירה, היי! אני ודימה טסים לתל אביב ב-20.'],
             [0, 'Привет! Нужен трансфер из аэропорта?|היי! צריך הסעה משדה התעופה?'],
             [1, 'Да, и хороший ресторан.|כן, ומסעדה טובה.'],
-            [0, '', LOC('Ресторан «Яффо»', 'Яффо, ул. Йефет 18')],
-            [0, '', CT('Борис — водитель', '+972 52-771-4410')],
+            [0, '', LOCATION('Ресторан «Яффо»', 'Яффо, ул. Йефет 18')],
+            [0, '', CONTACT('Борис — водитель', '+972 52-771-4410')],
           ],
         ],
       ],
     };
 
-    T.james = {
+    targets.james = {
       meta: { device: 'iPhone 13 mini · אוסף מושהה', since: '08.2024' },
       chats: [
         [
@@ -1225,12 +1231,12 @@ export function installExtendedCorpus(g: any): void {
             ],
             [3, 'I need the source documents by Thursday.|אני צריך את מסמכי המקור עד חמישי.'],
             [0, 'Uploading everything tonight.|מעלה הכל הלילה.', ZIP('shipping_docs.zip', '28 MB', 46)],
-            [2, 'Photos from the port.|תמונות מהנמל.', I('port_night_01.jpg', '5.8 MB')],
-            [2, '', I('port_night_02.jpg', '6.1 MB')],
+            [2, 'Photos from the port.|תמונות מהנמל.', IMAGE('port_night_01.jpg', '5.8 MB')],
+            [2, '', IMAGE('port_night_02.jpg', '6.1 MB')],
             [
               1,
               'Draft attached, comments inline.|הטיוטה מצורפת, הערות בגוף הטקסט.',
-              DOC('Shipping_Story_Draft_v5.docx', '230 KB', 11),
+              DOCUMENT('Shipping_Story_Draft_v5.docx', '230 KB', 11),
             ],
             [3, '', PDF('Legal_Review_Notes.pdf', '140 KB', 4)],
           ],
@@ -1243,10 +1249,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'I can’t talk on the phone. Only here.|אני לא יכולה לדבר בטלפון. רק כאן.'],
             [0, 'Understood. Whatever you share stays protected.|מובן. כל מה שתשתפי יישאר מוגן.'],
-            [1, '', I('ledger_page.jpg', '2.2 MB')],
+            [1, '', IMAGE('ledger_page.jpg', '2.2 MB')],
             [1, '', PDF('internal_memo.pdf', '380 KB', 3, 'r')],
             [1, 'Delete this chat after reading.|תמחק את הצ׳אט אחרי הקריאה.'],
-            [1, '', DEL],
+            [1, '', DELETE],
             [0, 'Thank you. Stay safe.|תודה. שמרי על עצמך.'],
           ],
         ],
@@ -1259,8 +1265,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'ג׳יימס, קבעתי לך פגישה עם הגורם בחיפה'],
             [0, 'Great, what time?|מעולה, באיזו שעה?'],
             [1, 'מחר ב-11, בבית קפה ליד הנמל'],
-            [1, '', LOC('קפה נמל', 'דרך העצמאות 60, חיפה')],
-            [1, '', VN('1:20')],
+            [1, '', LOCATION('קפה נמל', 'דרך העצמאות 60, חיפה')],
+            [1, '', VOICE_NOTE('1:20')],
             [0, 'Thanks Sivan. I owe you.|תודה סיון. אני חייב לך.'],
           ],
         ],
@@ -1272,7 +1278,7 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'جيمس، عندي معلومات عن الشركة.|ג׳יימס, יש לי מידע על החברה.'],
             [0, 'Can you send it securely?|אתה יכול לשלוח באופן מאובטח?'],
-            [1, '', AU('تسجيل_اجتماع.m4a', '8.4 MB', '12:40')],
+            [1, '', AUDIO('تسجيل_اجتماع.m4a', '8.4 MB', '12:40')],
             [1, 'هذا تسجيل من اجتماعهم الأسبوع الماضي.|זו הקלטה מהפגישה שלהם בשבוע שעבר.'],
             [0, 'This is huge. Thank you.|זה ענק. תודה.'],
             [1, '', CALL(1, 1)],
@@ -1284,9 +1290,13 @@ export function installExtendedCorpus(g: any): void {
           'Leo — Photo',
           ['leo'],
           [
-            [1, 'Drone footage from the warehouse.|צילומי רחפן מהמחסן.', V('drone_warehouse.mp4', '180 MB', '4:48')],
+            [
+              1,
+              'Drone footage from the warehouse.|צילומי רחפן מהמחסן.',
+              VIDEO('drone_warehouse.mp4', '180 MB', '4:48'),
+            ],
             [0, 'Incredible. Can you get the license plates?|מדהים. אתה יכול להשיג את לוחיות הרישוי?'],
-            [1, '', I('plates_zoom.jpg', '3.9 MB')],
+            [1, '', IMAGE('plates_zoom.jpg', '3.9 MB')],
             [1, '', ZIP('RAW_warehouse.zip', '1.2 GB', 84, 'u')],
             [0, 'The RAW files are too big, bring the drive.|קבצי ה-RAW גדולים מדי, תביא את הכונן.'],
           ],
@@ -1299,7 +1309,7 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'James, the board is nervous about the story.|ג׳יימס, ההנהלה לחוצה מהכתבה.'],
             [0, 'The facts are solid. We have three sources.|העובדות מוצקות. יש לנו שלושה מקורות.'],
-            [1, '', VN('2:40')],
+            [1, '', VOICE_NOTE('2:40')],
             [0, '', PDF('Fact_Check_Log.pdf', '520 KB', 9)],
             [1, 'OK. We go on Sunday.|אוקיי. יוצאים ביום ראשון.'],
           ],
@@ -1317,8 +1327,8 @@ export function installExtendedCorpus(g: any): void {
             ],
             [0, 'Expected. Is it serious?|צפוי. זה רציני?'],
             [1, 'Mostly bluster, but avoid naming the CFO.|בעיקר איומים, אבל תימנע מלציין את שם סמנכ״ל הכספים.'],
-            [0, 'Done. Updated draft.|בוצע. טיוטה מעודכנת.', DOC('Shipping_Story_v6.docx', '235 KB', 11)],
-            [1, '', ST('👍')],
+            [0, 'Done. Updated draft.|בוצע. טיוטה מעודכנת.', DOCUMENT('Shipping_Story_v6.docx', '235 KB', 11)],
+            [1, '', STICKER('👍')],
           ],
         ],
         [
@@ -1329,7 +1339,7 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'Drinks Friday at the usual place?|משקאות ביום שישי במקום הרגיל?'],
             [3, 'I’m in!|אני בפנים!'],
-            [4, '', G('cheers.gif', '740 KB')],
+            [4, '', GIF('cheers.gif', '740 KB')],
             [
               0,
               '',
@@ -1339,7 +1349,7 @@ export function installExtendedCorpus(g: any): void {
                 ['Can’t make it', 1],
               ]),
             ],
-            [2, '', I('last_time.jpg', '2.4 MB'), FW],
+            [2, '', IMAGE('last_time.jpg', '2.4 MB'), FORWARDED],
           ],
         ],
         [
@@ -1353,11 +1363,11 @@ export function installExtendedCorpus(g: any): void {
               'Hey James, want to come on our podcast about the story?|היי ג׳יימס, רוצה לבוא לפודקאסט שלנו על הכתבה?',
             ],
             [0, 'After it runs, sure.|אחרי שתפורסם, בטח.'],
-            [1, '', MU('Episode_41_preview.mp3', '9.8 MB', '6:30', 'The Long Read Pod')],
+            [1, '', MUSIC('Episode_41_preview.mp3', '9.8 MB', '6:30', 'The Long Read Pod')],
             [
               1,
               '',
-              LNK(
+              LINK(
                 'https://podcast.example/ep41',
                 'Ep. 41 — Following the money',
                 'The Long Read Pod',
@@ -1383,7 +1393,7 @@ export function installExtendedCorpus(g: any): void {
       ],
     };
 
-    T.chloe = {
+    targets.chloe = {
       meta: { device: 'iPhone 15 · אוסף פעיל', since: '07.2024' },
       chats: [
         [
@@ -1395,9 +1405,9 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Babe, where did you put the car keys?|מותק, איפה שמת את מפתחות הרכב?'],
             [0, 'Blue bowl near the door.|בקערה הכחולה ליד הדלת.'],
             [1, 'Found them 🙏|מצאתי 🙏'],
-            [1, '', I('sunset_balcony.jpg', '3.2 MB')],
+            [1, '', IMAGE('sunset_balcony.jpg', '3.2 MB')],
             [0, 'Wow, that light!|וואו, איזה אור!'],
-            [0, '', VN('0:19')],
+            [0, '', VOICE_NOTE('0:19')],
           ],
         ],
         [
@@ -1415,7 +1425,7 @@ export function installExtendedCorpus(g: any): void {
             [3, 'Moodboard for the shoot.|לוח השראה לצילומים.', PDF('Moodboard_Autumn.pdf', '14 MB', 12)],
             [0, 'Love it. Mia, prep the call sheet.|אוהבת. מיה, תכיני את דף ההפקה.'],
             [2, '', XLS('Call_Sheet_Tue.xlsx', '40 KB')],
-            [1, '', ST('📸')],
+            [1, '', STICKER('📸')],
           ],
         ],
         [
@@ -1430,10 +1440,10 @@ export function installExtendedCorpus(g: any): void {
               ZIP('selects_day1.zip', '420 MB', 64, 'r'),
             ],
             [0, 'Great. Send me the top 5 as JPG.|מעולה. שלחי לי את 5 הטובות כ-JPG.'],
-            [1, '', I('select_01.jpg', '4.6 MB')],
-            [1, '', I('select_02.jpg', '4.4 MB')],
-            [1, '', I('select_03.jpg', '4.9 MB')],
-            [0, '#2 is the one ✨|מספר 2 זו התמונה ✨', RE],
+            [1, '', IMAGE('select_01.jpg', '4.6 MB')],
+            [1, '', IMAGE('select_02.jpg', '4.4 MB')],
+            [1, '', IMAGE('select_03.jpg', '4.9 MB')],
+            [0, '#2 is the one ✨|מספר 2 זו התמונה ✨', REPLY],
           ],
         ],
         [
@@ -1444,9 +1454,9 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'היי קלואי! מתי מקבלים את התמונות מהחתונה?'],
             [0, 'Hi Avital! Next week, editing now.|היי אביטל! בשבוע הבא, עורכת עכשיו.'],
-            [0, '', V('wedding_teaser.mp4', '85 MB', '1:30')],
+            [0, '', VIDEO('wedding_teaser.mp4', '85 MB', '1:30')],
             [1, 'אני בוכה 😭 זה מושלם'],
-            [1, '', ST('😍')],
+            [1, '', STICKER('😍')],
             [0, '', PDF('Invoice_Wedding_Noy.pdf', '110 KB', 1)],
           ],
         ],
@@ -1461,7 +1471,7 @@ export function installExtendedCorpus(g: any): void {
               'Chloe, the client wants more product shots in white background.|קלואי, הלקוח רוצה עוד צילומי מוצר על רקע לבן.',
             ],
             [0, 'Doable. Is there budget for an extra day?|אפשרי. יש תקציב ליום נוסף?'],
-            [1, 'Half day. Brief attached.|חצי יום. התקציר מצורף.', DOC('Product_Brief_v2.docx', '1.1 MB', 6)],
+            [1, 'Half day. Brief attached.|חצי יום. התקציר מצורף.', DOCUMENT('Product_Brief_v2.docx', '1.1 MB', 6)],
             [1, '', PPT('Brand_Guidelines.pptx', '22 MB', 40)],
             [0, '', CALL(1, 0, '14:22')],
           ],
@@ -1474,18 +1484,22 @@ export function installExtendedCorpus(g: any): void {
           [
             [2, 'Anyone selling a used 85mm?|מישהו מוכר 85 מ״מ משומש?'],
             [0, 'I have one, DM me.|יש לי, שלח לי בפרטי.'],
-            [1, 'Exhibition opening next Thursday!|פתיחת תערוכה ביום חמישי הבא!', I('exhibition_poster.jpg', '1.9 MB')],
+            [
+              1,
+              'Exhibition opening next Thursday!|פתיחת תערוכה ביום חמישי הבא!',
+              IMAGE('exhibition_poster.jpg', '1.9 MB'),
+            ],
             [
               4,
               '',
-              LNK(
+              LINK(
                 'https://lumen.example/expo',
                 'Light & Shadow — Group Exhibition',
                 'Opening 19:00 · Free entry',
                 'lumen.example',
               ),
             ],
-            [3, '', G('clapping.gif', '860 KB')],
+            [3, '', GIF('clapping.gif', '860 KB')],
           ],
         ],
         [
@@ -1499,7 +1513,7 @@ export function installExtendedCorpus(g: any): void {
               'Hey Chloe, can I use your photo for the podcast cover?|היי קלואי, אפשר להשתמש בתמונה שלך לעטיפת הפודקאסט?',
             ],
             [0, 'Sure, credit me please.|בטח, עם קרדיט בבקשה.'],
-            [0, '', I('portrait_hires.jpg', '8.2 MB')],
+            [0, '', IMAGE('portrait_hires.jpg', '8.2 MB')],
             [1, 'Thank you!! Here’s the licence form.|תודה!! הנה טופס הרישיון.', PDF('Image_License.pdf', '70 KB', 2)],
           ],
         ],
@@ -1512,7 +1526,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Chloe, would you shoot our hotel in Lyon?|קלואי, תצלמי את המלון שלנו בליון?'],
             [0, 'Maybe! Dates?|אולי! תאריכים?'],
             [1, 'Early November. Flights covered.|תחילת נובמבר. הטיסות עלינו.'],
-            [1, '', I('hotel_lobby.jpg', '2.8 MB')],
+            [1, '', IMAGE('hotel_lobby.jpg', '2.8 MB')],
             [0, '', PDF('Chloe_Evans_Rates_2024.pdf', '1.4 MB', 4)],
           ],
         ],
@@ -1525,8 +1539,8 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Sunday roast at ours?|צלי של יום ראשון אצלנו?'],
             [2, 'Yes! I’ll bring pudding.|כן! אביא קינוח.'],
             [0, 'Can’t wait ❤️|לא יכולה לחכות ❤️'],
-            [1, '', I('garden_roses.jpg', '2.3 MB')],
-            [3, '', V('dog_in_pool.mp4', '22 MB', '0:17')],
+            [1, '', IMAGE('garden_roses.jpg', '2.3 MB')],
+            [3, '', VIDEO('dog_in_pool.mp4', '22 MB', '0:17')],
             [2, '😂😂😂'],
           ],
         ],
@@ -1540,13 +1554,13 @@ export function installExtendedCorpus(g: any): void {
             [0, 'I can do Wednesday.|אני יכולה ביום רביעי.'],
             [1, '', PDF('Commission_Agreement.pdf', '160 KB', 3)],
             [0, 'Signed.|חתום.', PDF('Commission_Agreement_signed.pdf', '210 KB', 3)],
-            [1, '', ST('🙌')],
+            [1, '', STICKER('🙌')],
           ],
         ],
       ],
     };
 
-    T.orly = {
+    targets.orly = {
       meta: { device: 'Galaxy S24 · אוסף פעיל', since: '05.2024' },
       chats: [
         [
@@ -1557,9 +1571,9 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'אורלי, ראינו את הדירה בחולון. מתאים לנו'],
             [0, 'מעולה! הבעלים מוכנים לרדת ל-2.35'],
-            [1, '', I('סלון_חולון.jpg', '3.4 MB')],
-            [1, '', V('סיור_בדירה.mp4', '58 MB', '2:34')],
-            [0, 'שלחתי לך את פרטי עו״ד מיכל אברהם', CT('מיכל אברהם — עו״ד', '+972 52-318-4470')],
+            [1, '', IMAGE('סלון_חולון.jpg', '3.4 MB')],
+            [1, '', VIDEO('סיור_בדירה.mp4', '58 MB', '2:34')],
+            [0, 'שלחתי לך את פרטי עו״ד מיכל אברהם', CONTACT('מיכל אברהם — עו״ד', '+972 52-318-4470')],
             [1, 'תודה! נדבר איתה'],
           ],
         ],
@@ -1572,7 +1586,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'נכסים חדשים לשבוע', XLS('נכסים_חדשים.xlsx', '120 KB')],
             [2, 'יש לי לקוח לפנטהאוז ברמת אביב'],
             [0, 'תעבירי אליי, אני מכירה את הבעלים'],
-            [3, '', I('פנטהאוז_נוף.jpg', '4.1 MB')],
+            [3, '', IMAGE('פנטהאוז_נוף.jpg', '4.1 MB')],
             [
               1,
               '',
@@ -1581,7 +1595,7 @@ export function installExtendedCorpus(g: any): void {
                 ['שני 17:00', 1],
               ]),
             ],
-            [2, '', ST('💪')],
+            [2, '', STICKER('💪')],
           ],
         ],
         [
@@ -1598,7 +1612,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'Up to 14k per month, near a good school.|עד 14 אלף לחודש, ליד בית ספר טוב.'],
             [0, '', PDF('Listings_TLV_North.pdf', '6.8 MB', 14)],
             [1, 'The second one looks great.|השנייה נראית מעולה.'],
-            [0, '', LOC('דירה — אבן גבירול', 'אבן גבירול 144, תל אביב')],
+            [0, '', LOCATION('דירה — אבן גבירול', 'אבן גבירול 144, תל אביב')],
           ],
         ],
         [
@@ -1610,7 +1624,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'مرحبا أورلي، عندي أرض للبيع في شفاعمرو.|שלום אורלי, יש לי קרקע למכירה בשפרעם.'],
             [0, 'שלום פראס, יש מפה או תשריט?'],
             [1, '', PDF('مخطط_الأرض.pdf', '2.2 MB', 3)],
-            [1, '', I('الأرض.jpg', '3.0 MB')],
+            [1, '', IMAGE('الأرض.jpg', '3.0 MB')],
             [1, 'السعر قابل للتفاوض.|המחיר גמיש.'],
             [0, 'אבדוק ייעוד ואחזור אליך'],
           ],
@@ -1624,9 +1638,9 @@ export function installExtendedCorpus(g: any): void {
             [1, 'אורלי, הלקוח מהפנטהאוז ביקש לשלם חלק במזומן'],
             [0, 'לא עושים דברים כאלה, תגידי לו'],
             [1, 'אמרתי. הוא לחוץ'],
-            [1, '', VN('1:33')],
+            [1, '', VOICE_NOTE('1:33')],
             [0, '', CALL(0, 0, '06:12')],
-            [1, '', DEL],
+            [1, '', DELETE],
           ],
         ],
         [
@@ -1637,8 +1651,8 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'ויקי מנהלת עסקאות צד, תשימי לב'],
             [0, 'על מה אתה מדבר?'],
-            [1, '', I('צילום_מסך_עסקה.png', '450 KB')],
-            [1, '', TXT('תמלול_שיחה.txt', '6 KB')],
+            [1, '', IMAGE('צילום_מסך_עסקה.png', '450 KB')],
+            [1, '', TEXT('תמלול_שיחה.txt', '6 KB')],
             [0, 'נדבר פנים מול פנים. לא כאן'],
           ],
         ],
@@ -1651,9 +1665,9 @@ export function installExtendedCorpus(g: any): void {
             [1, 'שבת אצלנו? אבא מכין שקשוקה'],
             [2, 'אני מביאה חלות 🍞'],
             [0, 'מגיעים!'],
-            [1, '', I('הנכדים.jpg', '2.8 MB')],
-            [2, '', V('ריקוד_סבתא.mp4', '16 MB', '0:42')],
-            [1, '', ST('😂')],
+            [1, '', IMAGE('הנכדים.jpg', '2.8 MB')],
+            [2, '', VIDEO('ריקוד_סבתא.mp4', '16 MB', '0:42')],
+            [1, '', STICKER('😂')],
           ],
         ],
         [
@@ -1663,14 +1677,14 @@ export function installExtendedCorpus(g: any): void {
           ['rotem'],
           [
             [1, 'אורלי, צילמתי את הדירה בגבעתיים'],
-            [1, '', I('גבעתיים_מטבח.jpg', '3.1 MB')],
-            [1, '', I('גבעתיים_מרפסת.jpg', '2.9 MB')],
-            [1, '', V('גבעתיים_סיור.mp4', '44 MB', '1:48')],
+            [1, '', IMAGE('גבעתיים_מטבח.jpg', '3.1 MB')],
+            [1, '', IMAGE('גבעתיים_מרפסת.jpg', '2.9 MB')],
+            [1, '', VIDEO('גבעתיים_סיור.mp4', '44 MB', '1:48')],
             [0, 'מושלם. תעלה ללוח היום'],
             [
               1,
               '',
-              LNK(
+              LINK(
                 'https://homes.example/listing/88213',
                 '4 חד׳ בגבעתיים · 2,650,000 ₪',
                 'מרפסת שמש, חניה, מעלית',
@@ -1689,7 +1703,7 @@ export function installExtendedCorpus(g: any): void {
             [3, 'Anyone has a furnished place in Herzliya?|למישהו יש דירה מרוהטת בהרצליה?'],
             [0, 'יש לי במרכז הרצליה, שולחת בפרטי'],
             [4, '', PDF('דוח_שוק_ספטמבר.pdf', '3.2 MB', 18)],
-            [1, '', G('sold.gif', '540 KB')],
+            [1, '', GIF('sold.gif', '540 KB')],
           ],
         ],
         [
@@ -1707,7 +1721,7 @@ export function installExtendedCorpus(g: any): void {
       ],
     };
 
-    T.benny = {
+    targets.benny = {
       meta: { device: 'Redmi Note 13 · אוסף חלקי', since: '08.2024' },
       chats: [
         [
@@ -1717,12 +1731,12 @@ export function installExtendedCorpus(g: any): void {
           ['maor', 'ahmad'],
           [
             [1, 'המאזדה של נסים מוכנה'],
-            [2, 'الفرامل الخلفية بحاجة تغيير كمان.|גם הבלמים האחוריים צריכים החלפה.', I('فرامل.jpg', '1.6 MB')],
+            [2, 'الفرامل الخلفية بحاجة تغيير كمان.|גם הבלמים האחוריים צריכים החלפה.', IMAGE('فرامل.jpg', '1.6 MB')],
             [0, 'אחמד תזמין חלקים מויקטור'],
-            [1, '', V('רעש_מנוע.mp4', '14 MB', '0:33')],
-            [2, '', VN('0:45')],
+            [1, '', VIDEO('רעש_מנוע.mp4', '14 MB', '0:33')],
+            [2, '', VOICE_NOTE('0:45')],
             [0, 'זה המיסב. תפרקו מחר'],
-            [1, '', ST('👍')],
+            [1, '', STICKER('👍')],
           ],
         ],
         [
@@ -1733,10 +1747,10 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'בני, רואה החשבון ביקש את הקבלות של אוגוסט'],
             [0, 'בתיקייה הכחולה במשרד'],
-            [1, '', I('קבלות_אוגוסט.jpg', '2.2 MB')],
+            [1, '', IMAGE('קבלות_אוגוסט.jpg', '2.2 MB')],
             [1, 'חסרות שלוש. איפה הן?'],
-            [0, '', VN('0:27')],
-            [1, '', ST('🙄')],
+            [0, '', VOICE_NOTE('0:27')],
+            [1, '', STICKER('🙄')],
             [0, 'אביא הערב ❤️'],
           ],
         ],
@@ -1765,7 +1779,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'יקר... אפשר הנחה?'],
             [0, '1,700 סופי'],
             [1, 'סגור. מתי לאסוף?'],
-            [0, '', LOC('מוסך חדד', 'רחוב המלאכה 9, אזור תעשייה נתניה')],
+            [0, '', LOCATION('מוסך חדד', 'רחוב המלאכה 9, אזור תעשייה נתניה')],
           ],
         ],
         [
@@ -1776,11 +1790,11 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'אחי, משחק הערב, באים?'],
             [0, 'בטח! אצלך?'],
-            [1, '', G('goal.gif', '1.3 MB')],
+            [1, '', GIF('goal.gif', '1.3 MB')],
             [
               1,
               '',
-              LNK('https://sport.example/live/derby', 'דרבי הערב — שידור חי', '21:00 · ערוץ הספורט', 'sport.example'),
+              LINK('https://sport.example/live/derby', 'דרבי הערב — שידור חי', '21:00 · ערוץ הספורט', 'sport.example'),
             ],
             [0, 'מביא בירות 🍺'],
           ],
@@ -1796,7 +1810,7 @@ export function installExtendedCorpus(g: any): void {
             [1, 'ألفين شيكل.|אלפיים שקל.'],
             [0, 'אין בעיה, אעביר מחר'],
             [1, 'الله يخليك 🙏|שאלוהים ישמור עליך 🙏'],
-            [1, '', VN('0:33')],
+            [1, '', VOICE_NOTE('0:33')],
           ],
         ],
         [
@@ -1805,7 +1819,7 @@ export function installExtendedCorpus(g: any): void {
           'סוחרי רכב — שרון 🚗',
           ['kobi', 'nissim', 'viktor', 'maor'],
           [
-            [1, 'מכירה: יונדאי i20 2019, 62 אלף ק״מ', I('i20_front.jpg', '2.4 MB')],
+            [1, 'מכירה: יונדאי i20 2019, 62 אלף ק״מ', IMAGE('i20_front.jpg', '2.4 MB')],
             [2, 'מה המחיר?'],
             [1, '58 אלף, גמיש'],
             [3, 'Есть документы на ввоз?|יש מסמכי יבוא?'],
@@ -1829,9 +1843,9 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'בני, מישהו שאל אותי על הרכב הלבן שעמד פה בשבוע שעבר'],
             [0, 'מי שאל?'],
-            [1, 'בחור עם כובע, לא הכרתי. צילמתי', I('בחור_בחניה.jpg', '1.1 MB')],
-            [0, 'תשלח לי את הסרטון מהמצלמה', RE],
-            [1, '', V('cam_0913_2140.mp4', '96 MB', '3:12', 'r')],
+            [1, 'בחור עם כובע, לא הכרתי. צילמתי', IMAGE('בחור_בחניה.jpg', '1.1 MB')],
+            [0, 'תשלח לי את הסרטון מהמצלמה', REPLY],
+            [1, '', VIDEO('cam_0913_2140.mp4', '96 MB', '3:12', 'r')],
             [0, 'אל תדבר עם אף אחד על זה'],
           ],
         ],
@@ -1843,7 +1857,7 @@ export function installExtendedCorpus(g: any): void {
           [
             [1, 'בני, המשאית שוב מאבדת שמן'],
             [0, 'תביא אותה מחר ב-7 בבוקר'],
-            [1, '', V('דליפת_שמן.mp4', '20 MB', '0:48')],
+            [1, '', VIDEO('דליפת_שמן.mp4', '20 MB', '0:48')],
             [1, 'בלילה אני עובד, אפשר אחרי 12?'],
             [0, 'בסדר, 12:30'],
           ],
@@ -1865,7 +1879,7 @@ export function installExtendedCorpus(g: any): void {
     };
 
     // ---------- assembly ----------
-    const WDN = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'יום שבת'];
+    const WEEKDAY_NAMES = ['יום ראשון', 'יום שני', 'יום שלישי', 'יום רביעי', 'יום חמישי', 'יום שישי', 'יום שבת'];
     const TODAY = Date.parse('2024-09-12T00:00:00Z');
     function dayLabel(iso) {
       const diff = Math.round((TODAY - Date.parse(iso + 'T00:00:00Z')) / 86400000);
@@ -1876,137 +1890,143 @@ export function installExtendedCorpus(g: any): void {
         return 'אתמול';
       }
       if (diff < 7) {
-        return WDN[new Date(iso + 'T00:00:00Z').getUTCDay()];
+        return WEEKDAY_NAMES[new Date(iso + 'T00:00:00Z').getUTCDay()];
       }
-      const [y, m, d] = iso.split('-');
-      return `${d}.${m}.${y}`;
+      const [year, month, day] = iso.split('-');
+      return `${day}.${month}.${year}`;
     }
-    const langOf = (s) =>
-      /[\u0600-\u06FF]/.test(s)
+    const langOf = (text) =>
+      /[\u0600-\u06FF]/.test(text)
         ? 'ar'
-        : /[\u0400-\u04FF]/.test(s)
+        : /[\u0400-\u04FF]/.test(text)
           ? 'ru'
-          : /[A-Za-z]/.test(s) && !/[\u0590-\u05FF]/.test(s)
+          : /[A-Za-z]/.test(text) && !/[\u0590-\u05FF]/.test(text)
             ? 'en'
             : null;
-    const stripEmoji = (s) => s.replace(/[^\p{L}\p{N}]/gu, '');
+    const stripEmoji = (text) => text.replace(/[^\p{L}\p{N}]/gu, '');
 
-    g.STExtra = function ({ P, chats, msg, ac }) {
-      PEOPLE.forEach(([id, name, cc]) => {
-        if (!P[id]) {
-          P[id] = { id, name, phone: phone(id, cc) };
+    globalScope.STExtra = function ({ P: people, chats, msg: makeMessage, ac: avatarColor }) {
+      PEOPLE.forEach(([id, name, countryCode]) => {
+        if (!people[id]) {
+          people[id] = { id, name, phone: phone(id, countryCode) };
         }
       });
       PEOPLE.forEach(([id]) => {
-        const p = P[id];
-        p.letter = stripEmoji(p.name)[0] || p.name[0];
-        p.color = p.color || ac(id);
+        const person = people[id];
+        person.letter = stripEmoji(person.name)[0] || person.name[0];
+        person.color = person.color || avatarColor(id);
       });
-      const subjMeta = {};
-      Object.entries(T).forEach(([owner, def]) => {
-        subjMeta[owner] = Object.assign({ label: 'יעד משני' }, def.meta);
-        def.chats.forEach((cd, ci) => {
-          const [tp, appId, title, parts, lines] = cd;
-          const id = `x_${owner}_${ci + 1}`;
-          const seed = H(id);
+      const subjectMeta = {};
+      Object.entries(targets).forEach(([owner, definition]) => {
+        subjectMeta[owner] = Object.assign({ label: 'יעד משני' }, definition.meta);
+        definition.chats.forEach((chat, chatIndex) => {
+          const [chatType, appId, title, parts, lines] = chat;
+          const id = `x_${owner}_${chatIndex + 1}`;
+          const seed = hash(id);
           const everyone = [owner, ...parts];
-          const nDays = lines.length >= 7 ? 3 : 2;
+          const dayCount = lines.length >= 7 ? 3 : 2;
           // last day offset (0 = today) and gaps between days
           const lastBack = [0, 0, 1, 2, 4, 1, 0, 3, 6, 9][Math.abs(seed) % 10];
           const isos = [];
-          range(nDays).reduce((back, d) => {
+          range(dayCount).reduce((back, dayIndex) => {
             isos.unshift(new Date(TODAY - back * 86400000).toISOString().slice(0, 10));
-            return back + 1 + ((seed >>> (d * 3)) % 6);
+            return back + 1 + ((seed >>> (dayIndex * 3)) % 6);
           }, lastBack);
-          const per = Math.ceil(lines.length / nDays);
+          const per = Math.ceil(lines.length / dayCount);
           const days = isos.map((iso) => ({ date: dayLabel(iso), iso, msgs: [] }));
           const all = [];
-          lines.forEach((ln, li) => {
-            const [who, text, ...xs] = ln;
-            const o = Object.assign({}, ...xs);
-            const dayI = Math.min(nDays - 1, Math.floor(li / per));
-            const m = msg({ sender: everyone[who] || owner, dir: who === 0 ? 'out' : 'in', text: '' });
+          lines.forEach((line, index) => {
+            const [who, text, ...extras] = line;
+            const extra = Object.assign({}, ...extras);
+            const dayIndex = Math.min(dayCount - 1, Math.floor(index / per));
+            const message = makeMessage({ sender: everyone[who] || owner, dir: who === 0 ? 'out' : 'in', text: '' });
             if (text) {
-              const [a, b] = text.split('|');
-              m.text = a;
-              if (b !== undefined) {
-                m.tr = b;
-                m.lang = langOf(a);
+              const [original, translation] = text.split('|');
+              message.text = original;
+              if (translation !== undefined) {
+                message.tr = translation;
+                message.lang = langOf(original);
               }
             }
-            ['attach', 'call', 'poll', 'loc', 'contact', 'link', 'sticker'].forEach((k) => {
-              if (o[k]) {
-                m[k] = o[k];
+            ['attach', 'call', 'poll', 'loc', 'contact', 'link', 'sticker'].forEach((field) => {
+              if (extra[field]) {
+                message[field] = extra[field];
               }
             });
-            if (m.attach && !m.attach.state) {
-              m.attach = Object.assign({}, m.attach, { state: autoState(id + ':' + li + m.attach.name) });
+            if (message.attach && !message.attach.state) {
+              message.attach = Object.assign({}, message.attach, {
+                state: autoState(id + ':' + index + message.attach.name),
+              });
             }
-            if (m.loc && !m.loc.state) {
-              m.loc = Object.assign({}, m.loc, { state: autoState(id + ':' + li + 'loc' + m.loc.name) });
+            if (message.loc && !message.loc.state) {
+              message.loc = Object.assign({}, message.loc, {
+                state: autoState(id + ':' + index + 'loc' + message.loc.name),
+              });
             }
-            if (o.deleted) {
-              m.deleted = true;
-              m.text = '';
-              delete m.tr;
-              delete m.lang;
+            if (extra.deleted) {
+              message.deleted = true;
+              message.text = '';
+              delete message.tr;
+              delete message.lang;
             }
-            if (o.edited) {
-              m.edited = true;
+            if (extra.edited) {
+              message.edited = true;
             }
-            if (o.fwd) {
-              m.fwd = true;
+            if (extra.fwd) {
+              message.fwd = true;
             }
-            if (o.re) {
-              const p = [...all].reverse().find((x) => x.sender !== m.sender) || all[all.length - 1];
-              if (p) {
-                m.reply = {
-                  msgId: p.id,
-                  sender: p.sender,
-                  text: p.text,
-                  kind: p.attach ? p.attach.kind : null,
-                  name: p.attach ? p.attach.name : null,
+            if (extra.re) {
+              const previous =
+                [...all].reverse().find((candidate) => candidate.sender !== message.sender) || all[all.length - 1];
+              if (previous) {
+                message.reply = {
+                  msgId: previous.id,
+                  sender: previous.sender,
+                  text: previous.text,
+                  kind: previous.attach ? previous.attach.kind : null,
+                  name: previous.attach ? previous.attach.name : null,
                 };
               }
             }
-            m._day = dayI;
-            all.push(m);
+            message._day = dayIndex;
+            all.push(message);
           });
           // times per day
-          days.forEach((d, di) => {
-            const ms = all.filter((m) => m._day === di);
-            ms.reduce(
-              (prev, m, k) => {
-                const mins = Math.min(k ? prev + 1 + (H(m.id) % 38) : prev, 23 * 60 + 58);
-                m.t = String(Math.floor(mins / 60)).padStart(2, '0') + ':' + String(mins % 60).padStart(2, '0');
-                delete m._day;
-                d.msgs.push(m);
-                return mins;
+          days.forEach((day, dayIndex) => {
+            const dayMessages = all.filter((message) => message._day === dayIndex);
+            dayMessages.reduce(
+              (previous, message, index) => {
+                const minutes = Math.min(index ? previous + 1 + (hash(message.id) % 38) : previous, 23 * 60 + 58);
+                message.t =
+                  String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+                delete message._day;
+                day.msgs.push(message);
+                return minutes;
               },
-              (8 + ((seed >> (di * 2)) % 12)) * 60 + (seed % 50),
+              (8 + ((seed >> (dayIndex * 2)) % 12)) * 60 + (seed % 50),
             );
           });
           const lastDay = days[days.length - 1];
-          const lastT = lastDay.msgs[lastDay.msgs.length - 1].t;
+          const lastTime = lastDay.msgs[lastDay.msgs.length - 1].t;
           const time =
             lastDay.date === 'היום'
-              ? lastT
+              ? lastTime
               : lastDay.date === 'אתמול'
                 ? 'אתמול'
                 : lastDay.date.startsWith('יום ')
                   ? lastDay.date.slice(4)
                   : lastDay.date.slice(0, 5);
-          const chatTitle = title || P[parts[0]].name;
+          const chatTitle = title || people[parts[0]].name;
           chats.push({
             id,
             appId,
-            type: tp === 'g' ? 'group' : 'dm',
+            type: chatType === 'g' ? 'group' : 'dm',
             title: chatTitle,
-            color: ac(id),
+            color: avatarColor(id),
             letter: stripEmoji(chatTitle)[0] || chatTitle[0],
             participants: everyone,
-            online: parts.filter((p, i) => H(p + id) % 3 === 0),
-            admins: tp === 'g' ? [everyone[seed % 2]] : [],
+            online: parts.filter((part, index) => hash(part + id) % 3 === 0),
+            admins: chatType === 'g' ? [everyone[seed % 2]] : [],
             left: [],
             time,
             unread: seed % 4 === 0 ? 0 : seed % 9,
@@ -2015,7 +2035,7 @@ export function installExtendedCorpus(g: any): void {
           });
         });
       });
-      return { subjMeta };
+      return { subjMeta: subjectMeta };
     };
   })();
 }

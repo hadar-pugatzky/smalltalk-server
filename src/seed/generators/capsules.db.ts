@@ -1,15 +1,15 @@
 import { range } from './range.util';
 import { CapsuleDto } from '../../modules/capsules/types/capsules.types';
-import { PFX } from './capsules.consts';
+import { PREFIX } from './capsules.consts';
 
 /* ============================================================
    Mock server — capsules (כמוסות) database.
    Named OR-sets of words, served by a separate API in production.
    ============================================================ */
 const inflect = (bases: string[]) => {
-  const s = new Set<string>();
-  bases.forEach((b) => PFX.forEach((p) => s.add(p + b)));
-  return [...s];
+  const names = new Set<string>();
+  bases.forEach((base) => PREFIX.forEach((prefix) => names.add(prefix + base)));
+  return [...names];
 };
 const RAW: CapsuleDto[] = [
   {
@@ -399,36 +399,39 @@ const extra = [
   'ויזות ודרכונים',
   'מעברי גבול',
 ];
-extra.forEach((n, i) => {
-  const w: string[] = [];
-  const k = 6 + ((i * 37) % 140);
-  range(k).forEach((x) => {
-    w.push(n.split(' ')[0] + '_' + x);
+extra.forEach((name, index) => {
+  const words: string[] = [];
+  const wordCount = 6 + ((index * 37) % 140);
+  range(wordCount).forEach((step) => {
+    words.push(name.split(' ')[0] + '_' + step);
   });
-  RAW.push({ id: 'kx' + i, name: n, words: w });
+  RAW.push({ id: 'kx' + index, name: name, words: words });
 });
 
-const norm = (s: string) =>
-  String(s || '')
+const norm = (text: string) =>
+  String(text || '')
     .replace(/[_\s]+/g, ' ')
     .trim()
     .toLowerCase();
 
 /** name-only match: prefix matches first, then contains. Empty query → every capsule. */
-export function capsulesSearch(q: string): CapsuleDto[] {
-  const s = norm(q);
-  if (!s) {
+export function capsulesSearch(query: string): CapsuleDto[] {
+  const normalized = norm(query);
+  if (!normalized) {
     return RAW.slice();
   }
-  const a: CapsuleDto[] = [],
-    b: CapsuleDto[] = [];
-  RAW.forEach((c) => {
-    const n = norm(c.name);
-    if (n.startsWith(s) || n.split(' ').some((p) => p.startsWith(s))) {
-      a.push(c);
-    } else if (n.includes(s)) {
-      b.push(c);
+  const prefixMatches: CapsuleDto[] = [],
+    wordMatches: CapsuleDto[] = [];
+  RAW.forEach((capsuleDto) => {
+    const normalizedName = norm(capsuleDto.name);
+    if (
+      normalizedName.startsWith(normalized) ||
+      normalizedName.split(' ').some((part) => part.startsWith(normalized))
+    ) {
+      prefixMatches.push(capsuleDto);
+    } else if (normalizedName.includes(normalized)) {
+      wordMatches.push(capsuleDto);
     }
   });
-  return [...a, ...b];
+  return [...prefixMatches, ...wordMatches];
 }

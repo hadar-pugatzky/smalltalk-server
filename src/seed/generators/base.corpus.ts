@@ -4,14 +4,14 @@
    Ported verbatim from the Smalltalk prototype. Globals are written to the
    registry object `g` instead of `window`.
    ============================================================ */
-export function installBaseCorpus(g: any): void {
+export function installBaseCorpus(globalScope: any): void {
   /* ============================================================
    Smalltalk — sample data (mixed Hebrew / Arabic / English / Russian)
    Read-only investigative corpus. g.STData
    ============================================================ */
   (function () {
     // avatar color palette (PRD: random color saved in local state)
-    const AVC = [
+    const AVATAR_COLORS = [
       '#0a8d6e',
       '#d9778b',
       '#5b8def',
@@ -25,7 +25,8 @@ export function installBaseCorpus(g: any): void {
       '#b98a2e',
       '#7d8cff',
     ];
-    const ac = (s) => AVC[[...s].reduce((a, c) => a + c.charCodeAt(0), 0) % AVC.length];
+    const avatarColor = (seed) =>
+      AVATAR_COLORS[[...seed].reduce((total, char) => total + char.charCodeAt(0), 0) % AVATAR_COLORS.length];
 
     // ---- platforms it ingests (data sources; letter badges, no logos) ----
     const apps = [
@@ -39,11 +40,11 @@ export function installBaseCorpus(g: any): void {
       { id: 'kc', name: 'KiteChat', letter: 'K', color: '#1f9e8f', chats: 14 },
       { id: 'pl', name: 'Parley', letter: 'P', color: '#8a6d3b', chats: 9 },
     ];
-    const appById = Object.fromEntries(apps.map((a) => [a.id, a]));
+    const appById = Object.fromEntries(apps.map((app) => [app.id, app]));
     appById.none = { id: 'none', name: 'בחר אפליקציה', letter: '–', color: '#8696a0', chats: 0 };
 
     // ---- participants ----
-    const P = {
+    const PEOPLE = {
       noam: { id: 'noam', name: 'נועם לוי', phone: '+972 50-444-1290', subject: true },
       dana: { id: 'dana', name: 'דנה לוי', phone: '+972 52-871-0034' },
       eitan: { id: 'eitan', name: 'איתן לוי', phone: '+972 54-220-9981' },
@@ -73,17 +74,17 @@ export function installBaseCorpus(g: any): void {
       sergei: { id: 'sergei', name: 'Сергей Волков', phone: '+7 916-555-0724' },
       bank: { id: 'bank', name: 'בנק הצפון — שירות', phone: '*2040' },
     };
-    Object.values(P).forEach((p) => {
-      p.letter = p.name.trim()[0];
-      p.color = ac(p.id);
+    Object.values(PEOPLE).forEach((person) => {
+      person.letter = person.name.trim()[0];
+      person.color = avatarColor(person.id);
     });
 
-    const mid = { n: 1 };
-    const M = () => 'm' + mid.n++;
+    const messageSequence = { n: 1 };
+    const nextMessageId = () => 'm' + messageSequence.n++;
 
     // helper to make a message
-    function msg(o) {
-      return Object.assign({ id: M(), reactions: [] }, o);
+    function makeMessage(fields) {
+      return Object.assign({ id: nextMessageId(), reactions: [] }, fields);
     }
 
     // ---- chats with messages ----
@@ -95,7 +96,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'wm',
       type: 'group',
       title: 'משפחת לוי 👨‍👩‍👧‍👦',
-      color: ac('family'),
+      color: avatarColor('family'),
       letter: 'מ',
       participants: ['noam', 'dana', 'eitan', 'rinat', 'maya'],
       online: ['noam', 'dana'],
@@ -107,10 +108,15 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום שלישי',
           msgs: [
-            msg({ sender: 'dana', dir: 'in', t: '10:02', text: 'בוקר טוב לכולם ☀️ מי אוסף את מאיה מהחוג היום?' }),
-            msg({ sender: 'noam', dir: 'out', t: '10:05', text: 'אני יכול. אסיים פגישה ב-16:00 ואקפוץ' }),
-            msg({ sender: 'eitan', dir: 'in', t: '10:09', text: 'מעולה. אני לוקח את אבא לבדיקה אחר הצהריים' }),
-            msg({
+            makeMessage({
+              sender: 'dana',
+              dir: 'in',
+              t: '10:02',
+              text: 'בוקר טוב לכולם ☀️ מי אוסף את מאיה מהחוג היום?',
+            }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '10:05', text: 'אני יכול. אסיים פגישה ב-16:00 ואקפוץ' }),
+            makeMessage({ sender: 'eitan', dir: 'in', t: '10:09', text: 'מעולה. אני לוקח את אבא לבדיקה אחר הצהריים' }),
+            makeMessage({
               sender: 'dana',
               dir: 'in',
               t: '10:11',
@@ -122,25 +128,25 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'היום',
           msgs: [
-            msg({ sender: 'maya', dir: 'in', t: '09:20', text: 'הצילו, שכחתי את הקלמר בבית 😭' }),
-            msg({ sender: 'noam', dir: 'out', t: '09:24', text: 'אביא לך בהפסקה. איזה שיעור יש לך עכשיו?' }),
-            msg({ sender: 'maya', dir: 'in', t: '09:25', text: 'מתמטיקה אצל המורה רחל' }),
-            msg({
+            makeMessage({ sender: 'maya', dir: 'in', t: '09:20', text: 'הצילו, שכחתי את הקלמר בבית 😭' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '09:24', text: 'אביא לך בהפסקה. איזה שיעור יש לך עכשיו?' }),
+            makeMessage({ sender: 'maya', dir: 'in', t: '09:25', text: 'מתמטיקה אצל המורה רחל' }),
+            makeMessage({
               sender: 'dana',
               dir: 'in',
               t: '09:31',
               text: 'תראו איזה יופי בים אתמול',
               attach: { kind: 'image', name: 'IMG_4821.jpg', size: '2.1 MB', state: 'present', dur: null },
             }),
-            msg({ sender: 'noam', dir: 'out', t: '09:33', text: 'מקסים! נצא שוב בשבת?' }),
-            msg({
+            makeMessage({ sender: 'noam', dir: 'out', t: '09:33', text: 'מקסים! נצא שוב בשבת?' }),
+            makeMessage({
               sender: 'eitan',
               dir: 'in',
               t: '09:40',
               text: 'אני בעד. אביא מנגל',
               attach: { kind: 'video', name: 'VID_0099.mp4', size: '14 MB', state: 'requestable', dur: '0:48' },
             }),
-            msg({ sender: 'dana', dir: 'in', t: '09:42', text: 'סגור. אדאג לסלטים 🥗' }),
+            makeMessage({ sender: 'dana', dir: 'in', t: '09:42', text: 'סגור. אדאג לסלטים 🥗' }),
           ],
         },
       ],
@@ -152,7 +158,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'wm',
       type: 'dm',
       title: 'علي — ספק חלקים',
-      color: ac('ali'),
+      color: avatarColor('ali'),
       letter: 'ع',
       participants: ['noam', 'ali'],
       online: ['ali'],
@@ -164,7 +170,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'ali',
               dir: 'in',
               t: '14:20',
@@ -172,8 +178,8 @@ export function installBaseCorpus(g: any): void {
               text: 'مرحبا صديقي، الشحنة جاهزة للإرسال غدا صباحا.',
               tr: 'שלום ידידי, המשלוח מוכן לשליחה מחר בבוקר.',
             }),
-            msg({ sender: 'noam', dir: 'out', t: '14:25', text: 'מצוין. כמה ארגזים בסך הכל?' }),
-            msg({
+            makeMessage({ sender: 'noam', dir: 'out', t: '14:25', text: 'מצוין. כמה ארגזים בסך הכל?' }),
+            makeMessage({
               sender: 'ali',
               dir: 'in',
               t: '14:31',
@@ -182,13 +188,13 @@ export function installBaseCorpus(g: any): void {
               tr: 'שנים עשר ארגזים. אשלח לך כעת את רשימת התכולה.',
               attach: { kind: 'pdf', name: 'packing_list_0612.pdf', size: '88 KB', state: 'present' },
             }),
-            msg({ sender: 'noam', dir: 'out', t: '14:36', text: 'קיבלתי. תעדכן אותי כשהמשאית יוצאת' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '14:36', text: 'קיבלתי. תעדכן אותי כשהמשאית יוצאת' }),
           ],
         },
         {
           date: 'היום',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'ali',
               dir: 'in',
               t: '08:50',
@@ -197,7 +203,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'בוקר טוב! המשלוח בדרך כעת. מספר המעקב בתמונה.',
               attach: { kind: 'image', name: 'tracking_slip.jpg', size: '640 KB', state: 'requestable' },
             }),
-            msg({ sender: 'noam', dir: 'out', t: '08:55', text: 'תודה רבה علي 🙏' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '08:55', text: 'תודה רבה علي 🙏' }),
           ],
         },
       ],
@@ -209,7 +215,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'tg',
       type: 'dm',
       title: 'David Cohen — London',
-      color: ac('david'),
+      color: avatarColor('david'),
       letter: 'D',
       participants: ['noam', 'david'],
       online: [],
@@ -221,7 +227,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום שני',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'david',
               dir: 'in',
               t: '17:40',
@@ -229,7 +235,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Hey, did the wire transfer clear on your end?',
               tr: 'היי, האם ההעברה הבנקאית נקלטה אצלך?',
             }),
-            msg({
+            makeMessage({
               sender: 'noam',
               dir: 'out',
               t: '17:52',
@@ -237,14 +243,14 @@ export function installBaseCorpus(g: any): void {
               text: 'Yes, landed this morning. Sending the signed contract now.',
               tr: 'כן, נכנס הבוקר. שולח עכשיו את החוזה החתום.',
             }),
-            msg({
+            makeMessage({
               sender: 'noam',
               dir: 'out',
               t: '17:53',
               text: '',
               attach: { kind: 'pdf', name: 'Agreement_signed.pdf', size: '1.2 MB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'david',
               dir: 'in',
               t: '18:10',
@@ -263,7 +269,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'wm',
       type: 'group',
       title: 'פרויקט הבנייה — רחוב הברזל',
-      color: ac('build'),
+      color: avatarColor('build'),
       letter: 'פ',
       participants: ['noam', 'avi', 'yossi', 'sarah', 'david'],
       online: ['avi', 'yossi'],
@@ -275,17 +281,22 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'היום',
           msgs: [
-            msg({ sender: 'avi', dir: 'in', t: '07:05', text: 'הצוות בשטח. יוצקים את היסודות הבוקר.' }),
-            msg({
+            makeMessage({ sender: 'avi', dir: 'in', t: '07:05', text: 'הצוות בשטח. יוצקים את היסודות הבוקר.' }),
+            makeMessage({
               sender: 'avi',
               dir: 'in',
               t: '07:06',
               text: '',
               attach: { kind: 'image', name: 'site_morning.jpg', size: '3.4 MB', state: 'present' },
             }),
-            msg({ sender: 'yossi', dir: 'in', t: '07:12', text: 'צריך אישור על הברזל לפני היציקה. שלחתם למהנדס?' }),
-            msg({ sender: 'noam', dir: 'out', t: '07:15', text: 'שלחתי אתמול. מחכה לחתימה.' }),
-            msg({
+            makeMessage({
+              sender: 'yossi',
+              dir: 'in',
+              t: '07:12',
+              text: 'צריך אישור על הברזל לפני היציקה. שלחתם למהנדס?',
+            }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '07:15', text: 'שלחתי אתמול. מחכה לחתימה.' }),
+            makeMessage({
               sender: 'sarah',
               dir: 'in',
               t: '07:22',
@@ -294,14 +305,14 @@ export function installBaseCorpus(g: any): void {
               tr: 'המהנדס אישר ב-06:50. המסמך מצורף, אפשר להמשיך.',
               attach: { kind: 'pdf', name: 'rebar_approval.pdf', size: '310 KB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'avi',
               dir: 'in',
               t: '07:25',
               text: 'מצוין, מתחילים. אעלה וידאו של היציקה',
               attach: { kind: 'video', name: 'pour_start.mp4', size: '52 MB', state: 'unavailable', dur: '2:14' },
             }),
-            msg({ sender: 'noam', dir: 'out', t: '07:30', text: '👍 תעדכנו בסוף היום' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '07:30', text: '👍 תעדכנו בסוף היום' }),
           ],
         },
       ],
@@ -313,7 +324,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'sg',
       type: 'dm',
       title: 'Дмитрий — חלקי חילוף',
-      color: ac('dmitri'),
+      color: avatarColor('dmitri'),
       letter: 'Д',
       participants: ['noam', 'dmitri'],
       online: ['dmitri'],
@@ -325,7 +336,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'dmitri',
               dir: 'in',
               t: '11:10',
@@ -333,8 +344,8 @@ export function installBaseCorpus(g: any): void {
               text: 'Привет! Детали отправлены, должны прийти в четверг.',
               tr: 'שלום! החלקים נשלחו, אמורים להגיע ביום חמישי.',
             }),
-            msg({ sender: 'noam', dir: 'out', t: '11:30', text: 'תודה דמיטרי. אפשר לקבל חשבונית?' }),
-            msg({
+            makeMessage({ sender: 'noam', dir: 'out', t: '11:30', text: 'תודה דמיטרי. אפשר לקבל חשבונית?' }),
+            makeMessage({
               sender: 'dmitri',
               dir: 'in',
               t: '11:48',
@@ -343,7 +354,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'בוודאי, הנה החשבונית. תשלום תוך 14 יום.',
               attach: { kind: 'pdf', name: 'invoice_4471.pdf', size: '120 KB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'dmitri',
               dir: 'in',
               t: '11:49',
@@ -363,7 +374,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'wm',
       type: 'dm',
       title: 'אמא ❤️',
-      color: ac('mom'),
+      color: avatarColor('mom'),
       letter: 'א',
       participants: ['noam', 'rinat'],
       online: [],
@@ -375,10 +386,15 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({ sender: 'rinat', dir: 'in', t: '19:02', text: 'אכלת משהו היום? אתה נשמע עייף בטלפון' }),
-            msg({ sender: 'noam', dir: 'out', t: '19:20', text: 'אכלתי אמא 😅 הכל טוב, רק הרבה עבודה' }),
-            msg({ sender: 'rinat', dir: 'in', t: '19:22', text: 'תבוא לארוחת שישי, הכנתי לך את המרק שאתה אוהב' }),
-            msg({ sender: 'noam', dir: 'out', t: '19:25', text: 'באתי. תודה ❤️' }),
+            makeMessage({ sender: 'rinat', dir: 'in', t: '19:02', text: 'אכלת משהו היום? אתה נשמע עייף בטלפון' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '19:20', text: 'אכלתי אמא 😅 הכל טוב, רק הרבה עבודה' }),
+            makeMessage({
+              sender: 'rinat',
+              dir: 'in',
+              t: '19:22',
+              text: 'תבוא לארוחת שישי, הכנתי לך את המרק שאתה אוהב',
+            }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '19:25', text: 'באתי. תודה ❤️' }),
           ],
         },
       ],
@@ -390,7 +406,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'tg',
       type: 'group',
       title: 'כדורגל רביעי ⚽',
-      color: ac('ball'),
+      color: avatarColor('ball'),
       letter: 'כ',
       participants: ['noam', 'eitan', 'avi', 'yossi', 'dmitri'],
       online: ['eitan'],
@@ -402,10 +418,10 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום שלישי',
           msgs: [
-            msg({ sender: 'eitan', dir: 'in', t: '20:00', text: 'מי בא מחר? צריך 10' }),
-            msg({ sender: 'noam', dir: 'out', t: '20:03', text: 'אני בפנים' }),
-            msg({ sender: 'avi', dir: 'in', t: '20:05', text: '+1' }),
-            msg({ sender: 'yossi', dir: 'in', t: '20:14', text: 'אני פצוע, אשב הפעם' }),
+            makeMessage({ sender: 'eitan', dir: 'in', t: '20:00', text: 'מי בא מחר? צריך 10' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '20:03', text: 'אני בפנים' }),
+            makeMessage({ sender: 'avi', dir: 'in', t: '20:05', text: '+1' }),
+            makeMessage({ sender: 'yossi', dir: 'in', t: '20:14', text: 'אני פצוע, אשב הפעם' }),
           ],
         },
       ],
@@ -417,7 +433,7 @@ export function installBaseCorpus(g: any): void {
       appId: 'mz',
       type: 'dm',
       title: 'Sarah Reed — Work',
-      color: ac('sarah'),
+      color: avatarColor('sarah'),
       letter: 'S',
       participants: ['noam', 'sarah'],
       online: ['sarah'],
@@ -429,7 +445,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום שבת',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'sarah',
               dir: 'in',
               t: '12:00',
@@ -438,7 +454,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'המצגת מוכנה ליום שני. רוצה שיחת סקירה קצרה?',
               attach: { kind: 'pdf', name: 'Q3_review_v4.pdf', size: '4.8 MB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'noam',
               dir: 'out',
               t: '12:40',
@@ -452,13 +468,13 @@ export function installBaseCorpus(g: any): void {
     });
 
     // ---- extended corpus ----
-    const X = (id, appId, type, title, letter, participants, online, admins, time, unread, _m, days) =>
+    const makeChat = (id, appId, type, title, letter, participants, online, admins, time, unread, _unused, days) =>
       chats.push({
         id,
         appId,
         type,
         title,
-        color: ac(id),
+        color: avatarColor(id),
         letter,
         participants,
         online,
@@ -469,7 +485,7 @@ export function installBaseCorpus(g: any): void {
         days,
       });
 
-    X(
+    makeChat(
       'c_sales',
       'wm',
       'group',
@@ -485,16 +501,26 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום ראשון',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'shira',
               dir: 'in',
               t: '08:30',
               text: 'בוקר טוב צוות. יעד השבוע: 40 פגישות. מי לוקח את חיפה?',
             }),
-            msg({ sender: 'gil', dir: 'in', t: '08:34', text: 'אני על חיפה והקריות' }),
-            msg({ sender: 'hadas', dir: 'in', t: '08:40', text: 'אני לוקחת את נהריה, יש לי שם שלושה לקוחות חמים' }),
-            msg({ sender: 'noam', dir: 'out', t: '08:52', text: 'אני אסגור את עכו. שירה, תשלחי את המחירון המעודכן?' }),
-            msg({
+            makeMessage({ sender: 'gil', dir: 'in', t: '08:34', text: 'אני על חיפה והקריות' }),
+            makeMessage({
+              sender: 'hadas',
+              dir: 'in',
+              t: '08:40',
+              text: 'אני לוקחת את נהריה, יש לי שם שלושה לקוחות חמים',
+            }),
+            makeMessage({
+              sender: 'noam',
+              dir: 'out',
+              t: '08:52',
+              text: 'אני אסגור את עכו. שירה, תשלחי את המחירון המעודכן?',
+            }),
+            makeMessage({
               sender: 'shira',
               dir: 'in',
               t: '08:55',
@@ -506,102 +532,127 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({ sender: 'ron', dir: 'in', t: '16:10', text: 'סגרתי עסקה עם הסוכנות בכרמיאל 🎉 180 אלף' }),
-            msg({ sender: 'shira', dir: 'in', t: '16:12', text: 'אלוף! תעלה את החוזה לתיקייה' }),
-            msg({
+            makeMessage({ sender: 'ron', dir: 'in', t: '16:10', text: 'סגרתי עסקה עם הסוכנות בכרמיאל 🎉 180 אלף' }),
+            makeMessage({ sender: 'shira', dir: 'in', t: '16:12', text: 'אלוף! תעלה את החוזה לתיקייה' }),
+            makeMessage({
               sender: 'ron',
               dir: 'in',
               t: '16:20',
               text: '',
               attach: { kind: 'pdf', name: 'חוזה_כרמיאל.pdf', size: '780 KB', state: 'requestable' },
             }),
-            msg({ sender: 'gil', dir: 'in', t: '17:45', text: 'הלקוח בחיפה ביקש הנחה של 15%. מה עושים?' }),
-            msg({ sender: 'noam', dir: 'out', t: '17:50', text: 'עד 10% בלי אישור. מעבר לזה תעביר אליי' }),
+            makeMessage({ sender: 'gil', dir: 'in', t: '17:45', text: 'הלקוח בחיפה ביקש הנחה של 15%. מה עושים?' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '17:50', text: 'עד 10% בלי אישור. מעבר לזה תעביר אליי' }),
           ],
         },
         {
           date: 'היום',
           msgs: [
-            msg({ sender: 'hadas', dir: 'in', t: '09:40', text: 'מישהו יודע אם הרכב של החברה פנוי מחר?' }),
-            msg({ sender: 'gil', dir: 'in', t: '09:48', text: 'אני לקחתי אותו עד רביעי, סורי' }),
-            msg({
+            makeMessage({ sender: 'hadas', dir: 'in', t: '09:40', text: 'מישהו יודע אם הרכב של החברה פנוי מחר?' }),
+            makeMessage({ sender: 'gil', dir: 'in', t: '09:48', text: 'אני לקחתי אותו עד רביעי, סורי' }),
+            makeMessage({
               sender: 'shira',
               dir: 'in',
               t: '10:02',
               text: 'הקלטה מהשיחה עם המנכ״ל — חובה לשמוע',
               attach: { kind: 'audio', name: 'שיחה_מנכל.opus', size: '1.1 MB', state: 'present', dur: '3:12' },
             }),
-            msg({ sender: 'noam', dir: 'out', t: '10:15', text: 'שמעתי. נדבר על זה בישיבה ב-12' }),
+            makeMessage({ sender: 'noam', dir: 'out', t: '10:15', text: 'שמעתי. נדבר על זה בישיבה ב-12' }),
           ],
         },
       ],
     );
 
-    X('c_shira', 'tg', 'dm', 'שירה אלון', 'ש', ['noam', 'shira'], ['shira'], [], '10:30', 2, false, [
+    makeChat('c_shira', 'tg', 'dm', 'שירה אלון', 'ש', ['noam', 'shira'], ['shira'], [], '10:30', 2, false, [
       {
         date: 'אתמול',
         msgs: [
-          msg({ sender: 'shira', dir: 'in', t: '21:05', text: 'אפשר לדבר רגע בפרטי? לא רוצה שזה יהיה בקבוצה' }),
-          msg({ sender: 'noam', dir: 'out', t: '21:10', text: 'בטח, מה קרה?' }),
-          msg({ sender: 'shira', dir: 'in', t: '21:12', text: 'גיל נותן הנחות בלי לדווח. ראיתי את החשבוניות' }),
-          msg({
+          makeMessage({ sender: 'shira', dir: 'in', t: '21:05', text: 'אפשר לדבר רגע בפרטי? לא רוצה שזה יהיה בקבוצה' }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '21:10', text: 'בטח, מה קרה?' }),
+          makeMessage({ sender: 'shira', dir: 'in', t: '21:12', text: 'גיל נותן הנחות בלי לדווח. ראיתי את החשבוניות' }),
+          makeMessage({
             sender: 'shira',
             dir: 'in',
             t: '21:13',
             text: '',
             attach: { kind: 'image', name: 'screenshot_invoices.png', size: '420 KB', state: 'present' },
           }),
-          msg({ sender: 'noam', dir: 'out', t: '21:30', text: 'תודה שסיפרת. אל תעשי עם זה כלום בינתיים' }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '21:30', text: 'תודה שסיפרת. אל תעשי עם זה כלום בינתיים' }),
         ],
       },
       {
         date: 'היום',
         msgs: [
-          msg({ sender: 'shira', dir: 'in', t: '10:28', text: 'דיברת איתו?' }),
-          msg({ sender: 'shira', dir: 'in', t: '10:30', text: 'הוא שאל אותי אם סיפרתי למישהו 😬' }),
+          makeMessage({ sender: 'shira', dir: 'in', t: '10:28', text: 'דיברת איתו?' }),
+          makeMessage({ sender: 'shira', dir: 'in', t: '10:30', text: 'הוא שאל אותי אם סיפרתי למישהו 😬' }),
         ],
       },
     ]);
 
-    X('c_tamar', 'pl', 'dm', 'תמר — רואת חשבון', 'ת', ['noam', 'tamar'], [], [], 'שלישי', 0, false, [
+    makeChat('c_tamar', 'pl', 'dm', 'תמר — רואת חשבון', 'ת', ['noam', 'tamar'], [], [], 'שלישי', 0, false, [
       {
         date: '06.09.2024',
         msgs: [
-          msg({ sender: 'tamar', dir: 'in', t: '11:00', text: 'נועם, חסרים לי דפי בנק של יולי ואוגוסט לדוח הרבעוני' }),
-          msg({ sender: 'noam', dir: 'out', t: '11:20', text: 'אשלח עד סוף היום' }),
-          msg({
+          makeMessage({
+            sender: 'tamar',
+            dir: 'in',
+            t: '11:00',
+            text: 'נועם, חסרים לי דפי בנק של יולי ואוגוסט לדוח הרבעוני',
+          }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '11:20', text: 'אשלח עד סוף היום' }),
+          makeMessage({
             sender: 'noam',
             dir: 'out',
             t: '18:02',
             text: '',
             attach: { kind: 'pdf', name: 'דפי_בנק_07-08.pdf', size: '2.3 MB', state: 'present' },
           }),
-          msg({ sender: 'tamar', dir: 'in', t: '18:30', text: 'קיבלתי. יש העברה של 45,000 ב-14.8 בלי פירוט, מה זה?' }),
-          msg({ sender: 'noam', dir: 'out', t: '18:41', text: 'הלוואה מחבר. אסביר בטלפון' }),
+          makeMessage({
+            sender: 'tamar',
+            dir: 'in',
+            t: '18:30',
+            text: 'קיבלתי. יש העברה של 45,000 ב-14.8 בלי פירוט, מה זה?',
+          }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '18:41', text: 'הלוואה מחבר. אסביר בטלפון' }),
         ],
       },
       {
         date: 'יום שלישי',
         msgs: [
-          msg({ sender: 'tamar', dir: 'in', t: '09:15', text: 'צריכה מסמך שמאשר את ההלוואה, אחרת זה ייחשב הכנסה' }),
-          msg({ sender: 'noam', dir: 'out', t: '09:40', text: 'אדאג לזה השבוע' }),
+          makeMessage({
+            sender: 'tamar',
+            dir: 'in',
+            t: '09:15',
+            text: 'צריכה מסמך שמאשר את ההלוואה, אחרת זה ייחשב הכנסה',
+          }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '09:40', text: 'אדאג לזה השבוע' }),
         ],
       },
     ]);
 
-    X('c_bank', 'vc', 'dm', 'בנק הצפון — שירות', 'ב', ['noam', 'bank'], [], [], 'אתמול', 1, true, [
+    makeChat('c_bank', 'vc', 'dm', 'בנק הצפון — שירות', 'ב', ['noam', 'bank'], [], [], 'אתמול', 1, true, [
       {
         date: '05.09.2024',
         msgs: [
-          msg({ sender: 'bank', dir: 'in', t: '08:00', text: 'בוצעה העברה יוצאת ע״ס 12,400 ₪ לחשבון 12-611-****88.' }),
-          msg({ sender: 'bank', dir: 'in', t: '13:22', text: 'קוד האימות שלך: 481 902. אין למסור קוד זה לאף אחד.' }),
+          makeMessage({
+            sender: 'bank',
+            dir: 'in',
+            t: '08:00',
+            text: 'בוצעה העברה יוצאת ע״ס 12,400 ₪ לחשבון 12-611-****88.',
+          }),
+          makeMessage({
+            sender: 'bank',
+            dir: 'in',
+            t: '13:22',
+            text: 'קוד האימות שלך: 481 902. אין למסור קוד זה לאף אחד.',
+          }),
         ],
       },
       {
         date: 'אתמול',
         msgs: [
-          msg({ sender: 'bank', dir: 'in', t: '10:05', text: 'התקבלה העברה נכנסת ע״ס 45,000 ₪ מחשבון בחו״ל.' }),
-          msg({
+          makeMessage({ sender: 'bank', dir: 'in', t: '10:05', text: 'התקבלה העברה נכנסת ע״ס 45,000 ₪ מחשבון בחו״ל.' }),
+          makeMessage({
             sender: 'bank',
             dir: 'in',
             t: '10:06',
@@ -612,7 +663,7 @@ export function installBaseCorpus(g: any): void {
       },
     ]);
 
-    X(
+    makeChat(
       'c_khaled_ops',
       'lx',
       'group',
@@ -628,7 +679,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: '03.09.2024',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'khaled',
               dir: 'out',
               t: '07:10',
@@ -636,7 +687,7 @@ export function installBaseCorpus(g: any): void {
               text: 'صباح الخير يا شباب. الشاحنة الثانية تتحرك الساعة التاسعة.',
               tr: 'בוקר טוב חבר׳ה. המשאית השנייה יוצאת בשעה תשע.',
             }),
-            msg({
+            makeMessage({
               sender: 'omar',
               dir: 'in',
               t: '07:18',
@@ -644,7 +695,7 @@ export function installBaseCorpus(g: any): void {
               text: 'تمام. هل الأوراق جاهزة للمعبر؟',
               tr: 'בסדר. המסמכים למעבר מוכנים?',
             }),
-            msg({
+            makeMessage({
               sender: 'ali',
               dir: 'in',
               t: '07:25',
@@ -653,7 +704,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'כן, שלחתי אותם אתמול לעומר.',
               attach: { kind: 'pdf', name: 'crossing_docs.pdf', size: '410 KB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'youssef',
               dir: 'in',
               t: '08:02',
@@ -666,7 +717,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'omar',
               dir: 'in',
               t: '19:30',
@@ -674,7 +725,7 @@ export function installBaseCorpus(g: any): void {
               text: 'في تأخير على المعبر، التفتيش طويل اليوم.',
               tr: 'יש עיכוב במעבר, הבדיקה ארוכה היום.',
             }),
-            msg({
+            makeMessage({
               sender: 'khaled',
               dir: 'out',
               t: '19:34',
@@ -682,7 +733,7 @@ export function installBaseCorpus(g: any): void {
               text: 'لا تتكلم في التفاصيل هنا. اتصل بي.',
               tr: 'אל תדבר על פרטים כאן. תתקשר אליי.',
             }),
-            msg({
+            makeMessage({
               sender: 'omar',
               dir: 'in',
               t: '19:36',
@@ -694,7 +745,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'היום',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'lina',
               dir: 'in',
               t: '10:50',
@@ -702,7 +753,7 @@ export function installBaseCorpus(g: any): void {
               text: 'الحساب تم تحويله. أرسلت الإيصال لخالد.',
               tr: 'הסכום הועבר. שלחתי את הקבלה לח׳אלד.',
             }),
-            msg({
+            makeMessage({
               sender: 'youssef',
               dir: 'in',
               t: '11:12',
@@ -711,7 +762,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'תמונה של המשלוח אחרי ההעמסה',
               attach: { kind: 'image', name: 'IMG_load_22.jpg', size: '2.7 MB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'khaled',
               dir: 'out',
               t: '11:40',
@@ -724,11 +775,11 @@ export function installBaseCorpus(g: any): void {
       ],
     );
 
-    X('c_lina', 'kc', 'dm', 'لينا — حسابات', 'ل', ['khaled', 'lina'], ['lina'], [], '10:52', 0, false, [
+    makeChat('c_lina', 'kc', 'dm', 'لينا — حسابات', 'ل', ['khaled', 'lina'], ['lina'], [], '10:52', 0, false, [
       {
         date: 'אתמול',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'khaled',
             dir: 'out',
             t: '15:00',
@@ -736,7 +787,7 @@ export function installBaseCorpus(g: any): void {
             text: 'لينا، كم بقي في الحساب بعد الدفعة الأخيرة؟',
             tr: 'לינה, כמה נשאר בחשבון אחרי התשלום האחרון?',
           }),
-          msg({
+          makeMessage({
             sender: 'lina',
             dir: 'in',
             t: '15:22',
@@ -745,7 +796,7 @@ export function installBaseCorpus(g: any): void {
             tr: 'בערך שמונים אלף. אשלח לך את הדוח.',
             attach: { kind: 'pdf', name: 'كشف_حساب.pdf', size: '150 KB', state: 'present' },
           }),
-          msg({
+          makeMessage({
             sender: 'khaled',
             dir: 'out',
             t: '15:30',
@@ -758,7 +809,7 @@ export function installBaseCorpus(g: any): void {
       {
         date: 'היום',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'lina',
             dir: 'in',
             t: '10:48',
@@ -767,16 +818,16 @@ export function installBaseCorpus(g: any): void {
             tr: 'בוצע. זו הקבלה.',
             attach: { kind: 'image', name: 'receipt_0912.jpg', size: '310 KB', state: 'present' },
           }),
-          msg({ sender: 'khaled', dir: 'out', t: '10:52', lang: 'ar', text: 'شكراً 🙏', tr: 'תודה 🙏' }),
+          makeMessage({ sender: 'khaled', dir: 'out', t: '10:52', lang: 'ar', text: 'شكراً 🙏', tr: 'תודה 🙏' }),
         ],
       },
     ]);
 
-    X('c_youssef', 'lx', 'dm', 'يوسف — عمّان', 'ي', ['khaled', 'youssef'], [], [], 'שבת', 0, false, [
+    makeChat('c_youssef', 'lx', 'dm', 'يوسف — عمّان', 'ي', ['khaled', 'youssef'], [], [], 'שבת', 0, false, [
       {
         date: 'יום שבת',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'youssef',
             dir: 'in',
             t: '20:10',
@@ -784,7 +835,7 @@ export function installBaseCorpus(g: any): void {
             text: 'أخي، الزبون الجديد يريد ضعف الكمية الشهر القادم.',
             tr: 'אחי, הלקוח החדש רוצה כמות כפולה בחודש הבא.',
           }),
-          msg({
+          makeMessage({
             sender: 'khaled',
             dir: 'out',
             t: '20:25',
@@ -792,7 +843,7 @@ export function installBaseCorpus(g: any): void {
             text: 'نحتاج شاحنة ثالثة. سأتكلم مع عمر.',
             tr: 'נצטרך משאית שלישית. אדבר עם עומר.',
           }),
-          msg({
+          makeMessage({
             sender: 'youssef',
             dir: 'in',
             t: '20:31',
@@ -805,11 +856,11 @@ export function installBaseCorpus(g: any): void {
       },
     ]);
 
-    X('c_olga', 'sg', 'dm', 'Ольга — логистика', 'О', ['dmitri', 'olga'], ['olga'], [], '09:05', 3, false, [
+    makeChat('c_olga', 'sg', 'dm', 'Ольга — логистика', 'О', ['dmitri', 'olga'], ['olga'], [], '09:05', 3, false, [
       {
         date: '06.09.2024',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'olga',
             dir: 'in',
             t: '14:00',
@@ -817,7 +868,7 @@ export function installBaseCorpus(g: any): void {
             text: 'Дима, склад в Риге подтвердил приём на следующей неделе.',
             tr: 'דימה, המחסן בריגה אישר קבלה בשבוע הבא.',
           }),
-          msg({
+          makeMessage({
             sender: 'dmitri',
             dir: 'out',
             t: '14:12',
@@ -825,7 +876,7 @@ export function installBaseCorpus(g: any): void {
             text: 'Отлично. Сколько паллет они примут?',
             tr: 'מצוין. כמה משטחים הם יקבלו?',
           }),
-          msg({
+          makeMessage({
             sender: 'olga',
             dir: 'in',
             t: '14:15',
@@ -839,7 +890,7 @@ export function installBaseCorpus(g: any): void {
       {
         date: 'היום',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'olga',
             dir: 'in',
             t: '08:40',
@@ -847,14 +898,14 @@ export function installBaseCorpus(g: any): void {
             text: 'Таможня задержала одну машину. Нужны документы на груз.',
             tr: 'המכס עיכב משאית אחת. צריך מסמכים על המטען.',
           }),
-          msg({
+          makeMessage({
             sender: 'olga',
             dir: 'in',
             t: '08:41',
             text: '',
             attach: { kind: 'image', name: 'customs_notice.jpg', size: '880 KB', state: 'present' },
           }),
-          msg({
+          makeMessage({
             sender: 'olga',
             dir: 'in',
             t: '09:05',
@@ -866,7 +917,7 @@ export function installBaseCorpus(g: any): void {
       },
     ]);
 
-    X(
+    makeChat(
       'c_ru_group',
       'sg',
       'group',
@@ -882,7 +933,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום ראשון',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'sergei',
               dir: 'in',
               t: '12:00',
@@ -891,7 +942,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'עמיתים, סיכום אוגוסט בטבלה.',
               attach: { kind: 'pdf', name: 'итоги_август.pdf', size: '1.9 MB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'katya',
               dir: 'in',
               t: '12:20',
@@ -899,7 +950,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Выручка выросла на 18%, неплохо!',
               tr: 'ההכנסות עלו ב-18%, לא רע!',
             }),
-            msg({
+            makeMessage({
               sender: 'dmitri',
               dir: 'out',
               t: '12:45',
@@ -912,7 +963,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'sergei',
               dir: 'in',
               t: '18:30',
@@ -920,7 +971,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Кто летит в Израиль на встречу с Ноамом?',
               tr: 'מי טס לישראל לפגישה עם נועם?',
             }),
-            msg({
+            makeMessage({
               sender: 'dmitri',
               dir: 'out',
               t: '18:42',
@@ -928,7 +979,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Я и Катя. Билеты на 20-е.',
               tr: 'אני וקטיה. כרטיסים ל-20.',
             }),
-            msg({
+            makeMessage({
               sender: 'katya',
               dir: 'in',
               t: '18:50',
@@ -940,11 +991,11 @@ export function installBaseCorpus(g: any): void {
       ],
     );
 
-    X('c_katya', 'tg', 'dm', 'Катя', 'К', ['dmitri', 'katya'], [], [], 'שלישי', 0, false, [
+    makeChat('c_katya', 'tg', 'dm', 'Катя', 'К', ['dmitri', 'katya'], [], [], 'שלישי', 0, false, [
       {
         date: 'יום שלישי',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'katya',
             dir: 'in',
             t: '22:10',
@@ -952,7 +1003,7 @@ export function installBaseCorpus(g: any): void {
             text: 'Ты забронировал гостиницу в Тель-Авиве?',
             tr: 'הזמנת מלון בתל אביב?',
           }),
-          msg({
+          makeMessage({
             sender: 'dmitri',
             dir: 'out',
             t: '22:14',
@@ -960,16 +1011,16 @@ export function installBaseCorpus(g: any): void {
             text: 'Да, у моря. Три ночи.',
             tr: 'כן, ליד הים. שלושה לילות.',
           }),
-          msg({ sender: 'katya', dir: 'in', t: '22:15', text: '😍' }),
+          makeMessage({ sender: 'katya', dir: 'in', t: '22:15', text: '😍' }),
         ],
       },
     ]);
 
-    X('c_emma', 'mz', 'dm', 'Emma Blake — Legal', 'E', ['sarah', 'emma'], ['emma'], [], '11:20', 1, false, [
+    makeChat('c_emma', 'mz', 'dm', 'Emma Blake — Legal', 'E', ['sarah', 'emma'], ['emma'], [], '11:20', 1, false, [
       {
         date: '05.09.2024',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'emma',
             dir: 'in',
             t: '09:30',
@@ -977,7 +1028,7 @@ export function installBaseCorpus(g: any): void {
             text: 'Sarah, I reviewed the Israeli contract. Clause 7 is a problem.',
             tr: 'שרה, עברתי על החוזה הישראלי. סעיף 7 בעייתי.',
           }),
-          msg({
+          makeMessage({
             sender: 'sarah',
             dir: 'out',
             t: '09:45',
@@ -985,7 +1036,7 @@ export function installBaseCorpus(g: any): void {
             text: 'The payment routing one? Noam insisted on it.',
             tr: 'זה של ניתוב התשלומים? נועם התעקש עליו.',
           }),
-          msg({
+          makeMessage({
             sender: 'emma',
             dir: 'in',
             t: '09:52',
@@ -999,7 +1050,7 @@ export function installBaseCorpus(g: any): void {
       {
         date: 'היום',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'emma',
             dir: 'in',
             t: '11:20',
@@ -1011,7 +1062,7 @@ export function installBaseCorpus(g: any): void {
       },
     ]);
 
-    X(
+    makeChat(
       'c_london',
       'mz',
       'group',
@@ -1027,7 +1078,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום שני',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'tom',
               dir: 'in',
               t: '09:00',
@@ -1035,7 +1086,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Morning all. Standup moved to 10 today.',
               tr: 'בוקר טוב לכולם. הסטנדאפ הוזז ל-10 היום.',
             }),
-            msg({
+            makeMessage({
               sender: 'mike',
               dir: 'in',
               t: '09:12',
@@ -1043,7 +1094,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Dialing in from NY, audio only.',
               tr: 'מתחבר מניו יורק, אודיו בלבד.',
             }),
-            msg({
+            makeMessage({
               sender: 'david',
               dir: 'in',
               t: '10:40',
@@ -1057,7 +1108,7 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'sarah',
               dir: 'out',
               t: '15:05',
@@ -1065,7 +1116,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Who is covering the Tel Aviv visit next week?',
               tr: 'מי מכסה את הביקור בתל אביב בשבוע הבא?',
             }),
-            msg({
+            makeMessage({
               sender: 'tom',
               dir: 'in',
               t: '15:10',
@@ -1073,7 +1124,7 @@ export function installBaseCorpus(g: any): void {
               text: 'David and you. Flights booked for the 19th.',
               tr: 'דייוויד ואת. הטיסות הוזמנו ל-19.',
             }),
-            msg({
+            makeMessage({
               sender: 'mike',
               dir: 'in',
               t: '15:30',
@@ -1082,7 +1133,7 @@ export function installBaseCorpus(g: any): void {
               tr: 'תמונה קבוצתית מהאוף־סייט 📸',
               attach: { kind: 'image', name: 'offsite_team.jpg', size: '4.2 MB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'emma',
               dir: 'in',
               t: '16:00',
@@ -1095,11 +1146,11 @@ export function installBaseCorpus(g: any): void {
       ],
     );
 
-    X('c_mike', 'kc', 'dm', 'Mike Turner — NY', 'M', ['sarah', 'mike'], [], [], 'שבת', 0, true, [
+    makeChat('c_mike', 'kc', 'dm', 'Mike Turner — NY', 'M', ['sarah', 'mike'], [], [], 'שבת', 0, true, [
       {
         date: 'יום שבת',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'mike',
             dir: 'in',
             t: '02:14',
@@ -1107,7 +1158,7 @@ export function installBaseCorpus(g: any): void {
             text: "Can't sleep. Are we sure about the Tel Aviv partner?",
             tr: 'לא מצליח לישון. אנחנו בטוחים לגבי השותף בתל אביב?',
           }),
-          msg({
+          makeMessage({
             sender: 'sarah',
             dir: 'out',
             t: '08:30',
@@ -1119,7 +1170,7 @@ export function installBaseCorpus(g: any): void {
       },
     ]);
 
-    X(
+    makeChat(
       'c_channel',
       'tg',
       'group',
@@ -1135,33 +1186,33 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום ראשון',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'avi',
               dir: 'out',
               t: '07:00',
               text: 'דרושים פועלי בניין לפרויקט בחיפה. תשלום יומי. לפרטים בפרטי.',
             }),
-            msg({ sender: 'ron', dir: 'in', t: '07:30', text: 'כמה ליום?' }),
-            msg({ sender: 'avi', dir: 'out', t: '07:35', text: 'בפרטי בלבד' }),
+            makeMessage({ sender: 'ron', dir: 'in', t: '07:30', text: 'כמה ליום?' }),
+            makeMessage({ sender: 'avi', dir: 'out', t: '07:35', text: 'בפרטי בלבד' }),
           ],
         },
         {
           date: 'היום',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'avi',
               dir: 'out',
               t: '08:00',
               text: 'עדכון: צריך גם נהג משאית עם רישיון C',
               attach: { kind: 'image', name: 'job_poster.jpg', size: '1.2 MB', state: 'present' },
             }),
-            msg({ sender: 'lior', dir: 'in', t: '08:10', text: 'יש לי רישיון, שולח הודעה' }),
+            makeMessage({ sender: 'lior', dir: 'in', t: '08:10', text: 'יש לי רישיון, שולח הודעה' }),
           ],
         },
       ],
     );
 
-    X(
+    makeChat(
       'c_suppliers',
       'vc',
       'group',
@@ -1177,8 +1228,13 @@ export function installBaseCorpus(g: any): void {
         {
           date: '28.08.2024',
           msgs: [
-            msg({ sender: 'avi', dir: 'out', t: '10:00', text: 'שלום לכולם, פתחתי קבוצה לתיאום משלוחים לפרויקט' }),
-            msg({
+            makeMessage({
+              sender: 'avi',
+              dir: 'out',
+              t: '10:00',
+              text: 'שלום לכולם, פתחתי קבוצה לתיאום משלוחים לפרויקט',
+            }),
+            makeMessage({
               sender: 'david',
               dir: 'in',
               t: '10:20',
@@ -1186,7 +1242,7 @@ export function installBaseCorpus(g: any): void {
               text: 'Thanks Avi. Please share delivery windows.',
               tr: 'תודה אבי. נא לשתף חלונות אספקה.',
             }),
-            msg({
+            makeMessage({
               sender: 'ali',
               dir: 'in',
               t: '10:45',
@@ -1194,7 +1250,7 @@ export function installBaseCorpus(g: any): void {
               text: 'نحن جاهزون من الأسبوع القادم.',
               tr: 'אנחנו מוכנים מהשבוע הבא.',
             }),
-            msg({
+            makeMessage({
               sender: 'dmitri',
               dir: 'in',
               t: '11:02',
@@ -1207,14 +1263,14 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'אתמול',
           msgs: [
-            msg({
+            makeMessage({
               sender: 'yossi',
               dir: 'in',
               t: '13:15',
               text: 'לוח זמנים מעודכן לכל הספקים',
               attach: { kind: 'pdf', name: 'לוח_אספקות.pdf', size: '330 KB', state: 'present' },
             }),
-            msg({
+            makeMessage({
               sender: 'ali',
               dir: 'in',
               t: '13:40',
@@ -1222,20 +1278,25 @@ export function installBaseCorpus(g: any): void {
               text: 'هل يمكن الدفع نقداً هذه المرة؟',
               tr: 'אפשר לשלם במזומן הפעם?',
             }),
-            msg({ sender: 'avi', dir: 'out', t: '13:42', text: 'נדבר בפרטי' }),
+            makeMessage({ sender: 'avi', dir: 'out', t: '13:42', text: 'נדבר בפרטי' }),
           ],
         },
       ],
     );
 
-    X('c_lior_dm', 'lx', 'dm', 'אבי — עבודה', 'א', ['lior', 'avi'], ['avi'], [], '09:30', 1, false, [
+    makeChat('c_lior_dm', 'lx', 'dm', 'אבי — עבודה', 'א', ['lior', 'avi'], ['avi'], [], '09:30', 1, false, [
       {
         date: 'היום',
         msgs: [
-          msg({ sender: 'lior', dir: 'out', t: '08:15', text: 'היי, ראיתי את המודעה. יש לי רישיון C ו-6 שנות ניסיון' }),
-          msg({ sender: 'avi', dir: 'in', t: '08:40', text: 'מעולה. העבודה בלילות, זה מתאים?' }),
-          msg({ sender: 'lior', dir: 'out', t: '08:45', text: 'כן. מה בדיוק מובילים?' }),
-          msg({
+          makeMessage({
+            sender: 'lior',
+            dir: 'out',
+            t: '08:15',
+            text: 'היי, ראיתי את המודעה. יש לי רישיון C ו-6 שנות ניסיון',
+          }),
+          makeMessage({ sender: 'avi', dir: 'in', t: '08:40', text: 'מעולה. העבודה בלילות, זה מתאים?' }),
+          makeMessage({ sender: 'lior', dir: 'out', t: '08:45', text: 'כן. מה בדיוק מובילים?' }),
+          makeMessage({
             sender: 'avi',
             dir: 'in',
             t: '09:30',
@@ -1246,7 +1307,7 @@ export function installBaseCorpus(g: any): void {
       },
     ]);
 
-    X(
+    makeChat(
       'c_gym',
       'kc',
       'group',
@@ -1262,10 +1323,10 @@ export function installBaseCorpus(g: any): void {
         {
           date: 'יום שלישי',
           msgs: [
-            msg({ sender: 'ron', dir: 'in', t: '05:10', text: 'מי מגיע?' }),
-            msg({ sender: 'lior', dir: 'out', t: '05:12', text: 'בדרך' }),
-            msg({ sender: 'tamar', dir: 'in', t: '05:20', text: 'היום מוותרת 😴' }),
-            msg({
+            makeMessage({ sender: 'ron', dir: 'in', t: '05:10', text: 'מי מגיע?' }),
+            makeMessage({ sender: 'lior', dir: 'out', t: '05:12', text: 'בדרך' }),
+            makeMessage({ sender: 'tamar', dir: 'in', t: '05:20', text: 'היום מוותרת 😴' }),
+            makeMessage({
               sender: 'gil',
               dir: 'in',
               t: '06:40',
@@ -1277,7 +1338,7 @@ export function installBaseCorpus(g: any): void {
       ],
     );
 
-    X(
+    makeChat(
       'c_neighbors',
       'pl',
       'group',
@@ -1293,44 +1354,46 @@ export function installBaseCorpus(g: any): void {
         {
           date: '05.09.2024',
           msgs: [
-            msg({ sender: 'hadas', dir: 'in', t: '19:00', text: 'תזכורת: תשלום ועד לספטמבר עד ה-10' }),
-            msg({ sender: 'yossi', dir: 'in', t: '19:30', text: 'המעלית שוב תקועה בקומה 3' }),
-            msg({
+            makeMessage({ sender: 'hadas', dir: 'in', t: '19:00', text: 'תזכורת: תשלום ועד לספטמבר עד ה-10' }),
+            makeMessage({ sender: 'yossi', dir: 'in', t: '19:30', text: 'המעלית שוב תקועה בקומה 3' }),
+            makeMessage({
               sender: 'hadas',
               dir: 'in',
               t: '19:32',
               text: 'הזמנתי טכנאי למחר',
               attach: { kind: 'pdf', name: 'הצעת_מחיר_מעלית.pdf', size: '140 KB', state: 'present' },
             }),
-            msg({ sender: 'lior', dir: 'out', t: '20:05', text: 'מישהו ראה את הרכב הלבן שחונה פה כל לילה?' }),
+            makeMessage({ sender: 'lior', dir: 'out', t: '20:05', text: 'מישהו ראה את הרכב הלבן שחונה פה כל לילה?' }),
           ],
         },
       ],
     );
 
-    const EXTRA = g.STExtra ? g.STExtra({ P, chats, msg, ac }) : { subjMeta: {} };
+    const EXTRA = globalScope.STExtra
+      ? globalScope.STExtra({ P: PEOPLE, chats, msg: makeMessage, ac: avatarColor })
+      : { subjMeta: {} };
 
     // earlier history for original chats
     const EARLIER = {
       c_family: {
         date: '20.08.2024',
         msgs: [
-          msg({ sender: 'eitan', dir: 'in', t: '18:00', text: 'מזל טוב למאיה! 🎂' }),
-          msg({
+          makeMessage({ sender: 'eitan', dir: 'in', t: '18:00', text: 'מזל טוב למאיה! 🎂' }),
+          makeMessage({
             sender: 'dana',
             dir: 'in',
             t: '18:05',
             text: 'תמונות מהמסיבה',
             attach: { kind: 'image', name: 'party_01.jpg', size: '2.4 MB', state: 'present' },
           }),
-          msg({ sender: 'rinat', dir: 'in', t: '18:30', text: 'איזו גדולה היא כבר ❤️' }),
-          msg({ sender: 'noam', dir: 'out', t: '18:42', text: 'שנה טובה לכולם, מתגעגע' }),
+          makeMessage({ sender: 'rinat', dir: 'in', t: '18:30', text: 'איזו גדולה היא כבר ❤️' }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '18:42', text: 'שנה טובה לכולם, מתגעגע' }),
         ],
       },
       c_ali: {
         date: '03.09.2024',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'ali',
             dir: 'in',
             t: '09:00',
@@ -1338,8 +1401,8 @@ export function installBaseCorpus(g: any): void {
             text: 'السعر ارتفع قليلاً بسبب الجمارك.',
             tr: 'המחיר עלה מעט בגלל המכס.',
           }),
-          msg({ sender: 'noam', dir: 'out', t: '09:20', text: 'כמה בדיוק?' }),
-          msg({
+          makeMessage({ sender: 'noam', dir: 'out', t: '09:20', text: 'כמה בדיוק?' }),
+          makeMessage({
             sender: 'ali',
             dir: 'in',
             t: '09:31',
@@ -1347,13 +1410,13 @@ export function installBaseCorpus(g: any): void {
             text: 'عشرة بالمئة. يمكن الدفع نقداً لتجنب ذلك.',
             tr: 'עשרה אחוז. אפשר לשלם במזומן כדי להימנע מזה.',
           }),
-          msg({ sender: 'noam', dir: 'out', t: '09:40', text: 'נדבר על זה עם חאלד' }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '09:40', text: 'נדבר על זה עם חאלד' }),
         ],
       },
       c_david: {
         date: '28.08.2024',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'david',
             dir: 'in',
             t: '12:00',
@@ -1361,15 +1424,15 @@ export function installBaseCorpus(g: any): void {
             text: 'Sarah is looping in legal on the new structure.',
             tr: 'שרה מערבת את המחלקה המשפטית במבנה החדש.',
           }),
-          msg({ sender: 'noam', dir: 'out', t: '12:30', text: 'Keep it minimal please' }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '12:30', text: 'Keep it minimal please' }),
         ],
       },
       c_build: {
         date: '05.09.2024',
         msgs: [
-          msg({ sender: 'yossi', dir: 'in', t: '16:00', text: 'הברזל הגיע חסר. 3 טון פחות ממה שהוזמן' }),
-          msg({ sender: 'avi', dir: 'in', t: '16:10', text: 'דיברתי עם הספק, ישלים ביום ראשון' }),
-          msg({
+          makeMessage({ sender: 'yossi', dir: 'in', t: '16:00', text: 'הברזל הגיע חסר. 3 טון פחות ממה שהוזמן' }),
+          makeMessage({ sender: 'avi', dir: 'in', t: '16:10', text: 'דיברתי עם הספק, ישלים ביום ראשון' }),
+          makeMessage({
             sender: 'noam',
             dir: 'out',
             t: '16:15',
@@ -1381,7 +1444,7 @@ export function installBaseCorpus(g: any): void {
       c_dmitri: {
         date: '05.09.2024',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'dmitri',
             dir: 'in',
             t: '10:00',
@@ -1389,13 +1452,13 @@ export function installBaseCorpus(g: any): void {
             text: 'Ноам, прилетаем 20-го. Встреча в силе?',
             tr: 'נועם, נוחתים ב-20. הפגישה בתוקף?',
           }),
-          msg({ sender: 'noam', dir: 'out', t: '10:30', text: 'בתוקף. אשלח כתובת' }),
+          makeMessage({ sender: 'noam', dir: 'out', t: '10:30', text: 'בתוקף. אשלח כתובת' }),
         ],
       },
       c_sarah: {
         date: '03.09.2024',
         msgs: [
-          msg({
+          makeMessage({
             sender: 'noam',
             dir: 'out',
             t: '19:00',
@@ -1403,7 +1466,7 @@ export function installBaseCorpus(g: any): void {
             text: 'Did Emma sign off on clause 7?',
             tr: 'אמה אישרה את סעיף 7?',
           }),
-          msg({
+          makeMessage({
             sender: 'sarah',
             dir: 'in',
             t: '19:45',
@@ -1414,14 +1477,14 @@ export function installBaseCorpus(g: any): void {
         ],
       },
     };
-    chats.forEach((c) => {
-      if (EARLIER[c.id]) {
-        c.days.unshift(EARLIER[c.id]);
+    chats.forEach((chat) => {
+      if (EARLIER[chat.id]) {
+        chat.days.unshift(EARLIER[chat.id]);
       }
     });
 
-    chats.forEach((c) => {
-      c.app = appById[c.appId];
+    chats.forEach((chat) => {
+      chat.app = appById[chat.appId];
     });
 
     // real ISO dates per day block (so date conditions actually filter)
@@ -1438,24 +1501,24 @@ export function installBaseCorpus(g: any): void {
       '28.08.2024': '2024-08-28',
       '20.08.2024': '2024-08-20',
     };
-    chats.forEach((c) =>
-      c.days.forEach((d, i) => {
-        d.iso =
-          d.iso ||
-          DAY_ISO[d.date] ||
-          new Date(Date.parse('2024-09-12') - (c.days.length - i) * 86400000).toISOString().slice(0, 10);
+    chats.forEach((chat) =>
+      chat.days.forEach((day, index) => {
+        day.iso =
+          day.iso ||
+          DAY_ISO[day.date] ||
+          new Date(Date.parse('2024-09-12') - (chat.days.length - index) * 86400000).toISOString().slice(0, 10);
       }),
     );
     // shift the whole corpus so its "today" (12.09.2024) lands on the real current date
-    const p2 = (n) => String(n).padStart(2, '0');
+    const padTwo = (value) => String(value).padStart(2, '0');
     const NOW = new Date(),
-      TODAY_ISO = `${NOW.getFullYear()}-${p2(NOW.getMonth() + 1)}-${p2(NOW.getDate())}`;
-    const T1 = Date.parse(TODAY_ISO + 'T00:00:00Z'),
-      SHIFT = T1 - Date.parse('2024-09-12T00:00:00Z');
-    const WDN = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
-    const relDay = (iso, short) => {
-      const diff = Math.round((T1 - Date.parse(iso + 'T00:00:00Z')) / 86400000);
-      const [y, m, d] = iso.split('-');
+      TODAY_ISO = `${NOW.getFullYear()}-${padTwo(NOW.getMonth() + 1)}-${padTwo(NOW.getDate())}`;
+    const TODAY_MILLISECONDS = Date.parse(TODAY_ISO + 'T00:00:00Z'),
+      SHIFT = TODAY_MILLISECONDS - Date.parse('2024-09-12T00:00:00Z');
+    const WEEKDAY_NAMES = ['ראשון', 'שני', 'שלישי', 'רביעי', 'חמישי', 'שישי', 'שבת'];
+    const relativeDay = (iso, short) => {
+      const diff = Math.round((TODAY_MILLISECONDS - Date.parse(iso + 'T00:00:00Z')) / 86400000);
+      const [year, month, day] = iso.split('-');
       if (diff === 0) {
         return 'היום';
       }
@@ -1463,59 +1526,64 @@ export function installBaseCorpus(g: any): void {
         return 'אתמול';
       }
       if (diff > 1 && diff < 7) {
-        const w = WDN[new Date(iso + 'T00:00:00Z').getUTCDay()];
-        return short ? w : 'יום ' + w;
+        const weekday = WEEKDAY_NAMES[new Date(iso + 'T00:00:00Z').getUTCDay()];
+        return short ? weekday : 'יום ' + weekday;
       }
-      return short ? `${d}.${m}` : `${d}.${m}.${y}`;
+      return short ? `${day}.${month}` : `${day}.${month}.${year}`;
     };
-    chats.forEach((c) => {
-      c.days.forEach((d) => {
-        d.iso = new Date(Date.parse(d.iso + 'T00:00:00Z') + SHIFT).toISOString().slice(0, 10);
-        d.date = relDay(d.iso);
+    chats.forEach((chat) => {
+      chat.days.forEach((day) => {
+        day.iso = new Date(Date.parse(day.iso + 'T00:00:00Z') + SHIFT).toISOString().slice(0, 10);
+        day.date = relativeDay(day.iso);
       });
-      const last = c.days[c.days.length - 1];
-      if (last && c.time && !/^\d{1,2}:\d{2}$/.test(c.time)) {
-        c.time = relDay(last.iso, true);
+      const last = chat.days[chat.days.length - 1];
+      if (last && chat.time && !/^\d{1,2}:\d{2}$/.test(chat.time)) {
+        chat.time = relativeDay(last.iso, true);
       }
     });
-    g.ST_TODAY = TODAY_ISO;
-    const isoBack = (n) => new Date(T1 - (n - 1) * 86400000).toISOString().slice(0, 10);
+    globalScope.ST_TODAY = TODAY_ISO;
+    const isoBack = (daysBack) => new Date(TODAY_MILLISECONDS - (daysBack - 1) * 86400000).toISOString().slice(0, 10);
 
     // a chat is "in range" when at least one of its messages falls inside the date range
-    g.STChatInRange = (c, r) =>
-      !r || c.days.some((d) => d.msgs && d.msgs.length && (!r.from || d.iso >= r.from) && (!r.to || d.iso <= r.to));
+    globalScope.STChatInRange = (chat, range) =>
+      !range ||
+      chat.days.some(
+        (day) =>
+          day.msgs && day.msgs.length && (!range.from || day.iso >= range.from) && (!range.to || day.iso <= range.to),
+      );
 
     // short human description of any message type (list previews, reply quotes)
-    function describe(m) {
-      if (m.deleted) {
+    function describe(message) {
+      if (message.deleted) {
         return '🚫 הודעה זו נמחקה';
       }
-      if (m.sticker) {
-        return m.sticker + ' מדבקה';
+      if (message.sticker) {
+        return message.sticker + ' מדבקה';
       }
-      if (m.call) {
-        return m.call.missed
-          ? '📵 שיחה ' + (m.call.video ? 'וידאו ' : '') + 'שלא נענתה'
-          : (m.call.video ? '📹 שיחת וידאו' : '📞 שיחה קולית') + (m.call.dur ? ' · ' + m.call.dur : '');
+      if (message.call) {
+        return message.call.missed
+          ? '📵 שיחה ' + (message.call.video ? 'וידאו ' : '') + 'שלא נענתה'
+          : (message.call.video ? '📹 שיחת וידאו' : '📞 שיחה קולית') +
+              (message.call.dur ? ' · ' + message.call.dur : '');
       }
-      if (m.poll) {
-        return '📊 סקר: ' + m.poll.q;
+      if (message.poll) {
+        return '📊 סקר: ' + message.poll.q;
       }
-      if (m.loc) {
-        return (m.loc.live ? '📍 מיקום חי' : '📍 מיקום') + ' · ' + m.loc.name;
+      if (message.loc) {
+        return (message.loc.live ? '📍 מיקום חי' : '📍 מיקום') + ' · ' + message.loc.name;
       }
-      if (m.contact) {
-        return '👤 איש קשר: ' + m.contact.name;
+      if (message.contact) {
+        return '👤 איש קשר: ' + message.contact.name;
       }
-      if (m.text) {
-        return m.text;
+      if (message.text) {
+        return message.text;
       }
-      if (m.link) {
-        return '🔗 ' + m.link.title;
+      if (message.link) {
+        return '🔗 ' + message.link.title;
       }
-      if (m.attach) {
-        const a = m.attach;
-        const lbl = {
+      if (message.attach) {
+        const attachment = message.attach;
+        const labels = {
           image: '📷 תמונה',
           video: '🎬 וידאו',
           gif: 'GIF',
@@ -1527,36 +1595,43 @@ export function installBaseCorpus(g: any): void {
           txt: '📝 ',
           zip: '🗜️ ',
           music: '🎵 ',
-        }[a.kind];
-        if (a.kind === 'audio') {
-          return a.voice ? '🎙️ הודעה קולית (' + a.dur + ')' : '🎙️ ' + a.name;
+        }[attachment.kind];
+        if (attachment.kind === 'audio') {
+          return attachment.voice ? '🎙️ הודעה קולית (' + attachment.dur + ')' : '🎙️ ' + attachment.name;
         }
-        if (['pdf', 'doc', 'xls', 'csv', 'ppt', 'txt', 'zip', 'music'].includes(a.kind)) {
-          return lbl + a.name;
+        if (['pdf', 'doc', 'xls', 'csv', 'ppt', 'txt', 'zip', 'music'].includes(attachment.kind)) {
+          return labels + attachment.name;
         }
-        return lbl || 'קובץ';
+        return labels || 'קובץ';
       }
-      return m.tr || '';
+      return message.tr || '';
     }
-    g.STDescribe = describe;
+    globalScope.STDescribe = describe;
 
     // last-message preview derived from final message
-    chats.forEach((c) => {
-      const last = c.days[c.days.length - 1].msgs.slice(-1)[0];
-      const sender = P[last.sender];
-      const prev = describe(last);
-      c.preview = (c.type === 'group' ? sender.name.split(' ')[0] + ': ' : last.dir === 'out' ? 'את/ה: ' : '') + prev;
-      c.lastSender = sender;
+    chats.forEach((chat) => {
+      const last = chat.days[chat.days.length - 1].msgs.slice(-1)[0];
+      const sender = PEOPLE[last.sender];
+      const preview = describe(last);
+      chat.preview =
+        (chat.type === 'group' ? sender.name.split(' ')[0] + ': ' : last.dir === 'out' ? 'את/ה: ' : '') + preview;
+      chat.lastSender = sender;
     });
 
     // ---- gallery files per chat (present / requestable / unavailable) ----
     // derive from message attachments + a few extra historical items
-    function galleryFor(c) {
+    function galleryFor(chat) {
       const items = [];
-      c.days.forEach((d) =>
-        d.msgs.forEach((m) => {
-          if (m.attach) {
-            items.push({ id: m.id + '-f', msgId: m.id, ...m.attach, sender: m.sender, time: m.t });
+      chat.days.forEach((day) =>
+        day.msgs.forEach((message) => {
+          if (message.attach) {
+            items.push({
+              id: message.id + '-f',
+              msgId: message.id,
+              ...message.attach,
+              sender: message.sender,
+              time: message.t,
+            });
           }
         }),
       );
@@ -1672,8 +1747,8 @@ export function installBaseCorpus(g: any): void {
       ],
     };
 
-    chats.forEach((c) => {
-      c.gallery = [...galleryFor(c), ...(extraGallery[c.id] || [])];
+    chats.forEach((chat) => {
+      chat.gallery = [...galleryFor(chat), ...(extraGallery[chat.id] || [])];
     });
 
     // ---- collected targets (device owners) — a chat belongs to one target ----
@@ -1705,8 +1780,8 @@ export function installBaseCorpus(g: any): void {
       c_gym: 'lior',
       c_neighbors: 'lior',
     };
-    chats.forEach((c) => {
-      c.owner = c.owner || OWNER[c.id] || 'noam';
+    chats.forEach((chat) => {
+      chat.owner = chat.owner || OWNER[chat.id] || 'noam';
     });
     // every collected user lives in exactly one app — no overlap between apps
     const HOME = {
@@ -1727,13 +1802,13 @@ export function installBaseCorpus(g: any): void {
       orly: 'pl',
       benny: 'vc',
     };
-    chats.forEach((c) => {
-      if (HOME[c.owner]) {
-        c.appId = HOME[c.owner];
+    chats.forEach((chat) => {
+      if (HOME[chat.owner]) {
+        chat.appId = HOME[chat.owner];
       }
-      c.app = appById[c.appId];
+      chat.app = appById[chat.appId];
     });
-    const SUBJ_META = {
+    const SUBJECT_META = {
       noam: { label: 'יעד ראשי', device: 'iPhone 13 · אוסף פעיל', since: '02.2024' },
       avi: { label: 'יעד משני', device: 'Galaxy S22 · אוסף פעיל', since: '05.2024' },
       dmitri: { label: 'יעד משני', device: 'Xiaomi 12 · אוסף חלקי', since: '07.2024' },
@@ -1741,24 +1816,27 @@ export function installBaseCorpus(g: any): void {
       khaled: { label: 'יעד משני', device: 'Galaxy A54 · אוסף פעיל', since: '08.2024' },
       lior: { label: 'יעד משני', device: 'Pixel 7 · אוסף חלקי', since: '09.2024' },
     };
-    Object.assign(SUBJ_META, EXTRA.subjMeta);
-    const subjects = Object.keys(SUBJ_META).map((id) => {
-      const own = chats.filter((c) => c.owner === id);
-      const nMsgs = own.reduce((n, c) => n + c.days.reduce((k, d) => k + d.msgs.length, 0), 0);
-      const isos = own.map((c) => c.days[c.days.length - 1].iso).sort();
+    Object.assign(SUBJECT_META, EXTRA.subjMeta);
+    const subjects = Object.keys(SUBJECT_META).map((id) => {
+      const own = chats.filter((chat) => chat.owner === id);
+      const messageCount = own.reduce(
+        (total, chat) => total + chat.days.reduce((dayTotal, day) => dayTotal + day.msgs.length, 0),
+        0,
+      );
+      const isos = own.map((chat) => chat.days[chat.days.length - 1].iso).sort();
       const lastIso = isos[isos.length - 1] || '';
-      const lastChat = own.find((c) => c.days[c.days.length - 1].iso === lastIso);
-      return Object.assign({}, P[id], SUBJ_META[id], {
-        chatIds: own.map((c) => c.id),
+      const lastChat = own.find((chat) => chat.days[chat.days.length - 1].iso === lastIso);
+      return Object.assign({}, PEOPLE[id], SUBJECT_META[id], {
+        chatIds: own.map((chat) => chat.id),
         nChats: own.length,
-        nMsgs,
-        appIds: [...new Set(own.map((c) => c.appId))],
-        unread: own.reduce((n, c) => n + (c.unread || 0), 0),
+        nMsgs: messageCount,
+        appIds: [...new Set(own.map((chat) => chat.appId))],
+        unread: own.reduce((total, chat) => total + (chat.unread || 0), 0),
         lastIso,
         lastTime: lastChat ? lastChat.time : '—',
       });
     });
-    const subjectById = Object.fromEntries(subjects.map((s) => [s.id, s]));
+    const subjectById = Object.fromEntries(subjects.map((subject) => [subject.id, subject]));
 
     // ---- notifications ----
     const notifications = [
@@ -1920,30 +1998,35 @@ export function installBaseCorpus(g: any): void {
       },
     ];
     // map notification target to first message of last day
-    notifications.forEach((n) => {
-      const c = chats.find((x) => x.id === n.chatId);
-      if (c) {
-        n.appId = c.appId;
+    notifications.forEach((notification) => {
+      const chat = chats.find((candidate) => candidate.id === notification.chatId);
+      if (chat) {
+        notification.appId = chat.appId;
       }
-      if (c && n.targetMsg) {
-        const m = c.days.flatMap((d) => d.msgs).find((x) => x.id === n.targetMsg);
-        if (m) {
-          n.sender = m.sender;
-          n.text = m.text || '';
+      if (chat && notification.targetMsg) {
+        const message = chat.days
+          .flatMap((day) => day.msgs)
+          .find((candidate) => candidate.id === notification.targetMsg);
+        if (message) {
+          notification.sender = message.sender;
+          notification.text = message.text || '';
           return;
         }
       }
-      if (c) {
-        const all = c.days.flatMap((d) => d.msgs).reverse();
-        const txt = (m) => [m.text, m.transcript, m.attach?.name, m.attach?.caption].filter(Boolean).join(' ');
+      if (chat) {
+        const all = chat.days.flatMap((day) => day.msgs).reverse();
+        const textOf = (message) =>
+          [message.text, message.transcript, message.attach?.name, message.attach?.caption].filter(Boolean).join(' ');
         const hit =
-          all.find((m) => m.sender === n.sender && txt(m).includes(n.text)) ||
-          all.find((m) => n.hit && txt(m).includes(n.hit)) ||
-          all.find((m) => m.sender === n.sender);
-        const last = c.days[c.days.length - 1];
-        n.targetMsg = hit?.id || last.msgs[0].id;
-        if (hit && hit.tr && hit.text && n.text === hit.tr) {
-          n.text = hit.text;
+          all.find(
+            (candidate) => candidate.sender === notification.sender && textOf(candidate).includes(notification.text),
+          ) ||
+          all.find((candidate) => notification.hit && textOf(candidate).includes(notification.hit)) ||
+          all.find((candidate) => candidate.sender === notification.sender);
+        const last = chat.days[chat.days.length - 1];
+        notification.targetMsg = hit?.id || last.msgs[0].id;
+        if (hit && hit.tr && hit.text && notification.text === hit.tr) {
+          notification.text = hit.text;
         }
       }
     });
@@ -1965,83 +2048,83 @@ export function installBaseCorpus(g: any): void {
       { id: 'ae', label: 'איחוד האמירויות · דובאי', city: 'Asia/Dubai', utc: 4 },
     ];
     // offset of the stored corpus timestamps
-    g.STtz = { base: 3, offset: 3 };
-    g.TZ = function (t) {
-      if (typeof t !== 'string') {
-        return t;
+    globalScope.STtz = { base: 3, offset: 3 };
+    globalScope.TZ = function (time) {
+      if (typeof time !== 'string') {
+        return time;
       }
-      const m = /^(\d{1,2}):(\d{2})$/.exec(t.trim());
-      if (!m) {
-        return t;
+      const match = /^(\d{1,2}):(\d{2})$/.exec(time.trim());
+      if (!match) {
+        return time;
       }
-      const delta = g.STtz.offset - g.STtz.base;
+      const delta = globalScope.STtz.offset - globalScope.STtz.base;
       if (!delta) {
-        return t;
+        return time;
       }
-      const h0 = (+m[1] + Math.floor(delta) + 24) % 24;
-      const mi0 = +m[2] + Math.round((delta % 1) * 60);
+      const baseHour = (+match[1] + Math.floor(delta) + 24) % 24;
+      const rawMinutes = +match[2] + Math.round((delta % 1) * 60);
       /* minutes past the hour roll the hour forward or back */
-      const carry = mi0 >= 60 ? 1 : mi0 < 0 ? -1 : 0;
-      const mi = mi0 - carry * 60;
-      const h = carry === 1 ? (h0 + 1) % 24 : carry === -1 ? (h0 + 23) % 24 : h0;
-      return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0');
+      const carry = rawMinutes >= 60 ? 1 : rawMinutes < 0 ? -1 : 0;
+      const minutes = rawMinutes - carry * 60;
+      const hours = carry === 1 ? (baseHour + 1) % 24 : carry === -1 ? (baseHour + 23) % 24 : baseHour;
+      return String(hours).padStart(2, '0') + ':' + String(minutes).padStart(2, '0');
     };
-    g.tzLabel = function (tz) {
-      if (tz.mode === 'utc') {
-        return 'UTC' + (tz.offset >= 0 ? '+' : '−') + Math.abs(tz.offset);
+    globalScope.tzLabel = function (timeZone) {
+      if (timeZone.mode === 'utc') {
+        return 'UTC' + (timeZone.offset >= 0 ? '+' : '−') + Math.abs(timeZone.offset);
       }
-      const z = zones.find((x) => x.id === tz.zone) || zones[0];
-      return z.label;
+      const zone = zones.find((candidate) => candidate.id === timeZone.zone) || zones[0];
+      return zone.label;
     };
 
     // multi-app scope: 'all' | 'none' | 'wm' | 'wm,tg' (comma-joined, app order)
-    const ORD = apps.map((a) => a.id);
-    g.STAppList = (id) => (!id || id === 'all' ? null : id === 'none' ? [] : String(id).split(','));
-    g.STAppHas = (id, a) => {
-      const l = g.STAppList(id);
-      return !l || l.includes(a);
+    const ORDER = apps.map((app) => app.id);
+    globalScope.STAppList = (id) => (!id || id === 'all' ? null : id === 'none' ? [] : String(id).split(','));
+    globalScope.STAppHas = (id, appId) => {
+      const list = globalScope.STAppList(id);
+      return !list || list.includes(appId);
     };
-    g.STAppMulti = (id) => id === 'all' || String(id || '').includes(',');
-    g.STAppKey = (arr) => {
-      const s = [...new Set(arr)]
-        .filter((x) => appById[x] && x !== 'all' && x !== 'none')
-        .sort((a, b) => ORD.indexOf(a) - ORD.indexOf(b));
-      return s.length ? s.join(',') : 'none';
+    globalScope.STAppMulti = (id) => id === 'all' || String(id || '').includes(',');
+    globalScope.STAppKey = (appIds) => {
+      const unique = [...new Set(appIds)]
+        .filter((appId) => appById[appId] && appId !== 'all' && appId !== 'none')
+        .sort((first, second) => ORDER.indexOf(first) - ORDER.indexOf(second));
+      return unique.length ? unique.join(',') : 'none';
     };
     const appProxy = new Proxy(appById, {
-      get(t, k) {
-        if (typeof k !== 'string' || k in t || !k.includes(',')) {
-          return t[k];
+      get(target, key) {
+        if (typeof key !== 'string' || key in target || !key.includes(',')) {
+          return target[key];
         }
-        const ids = k.split(',');
-        if (!ids.every((x) => t[x] && x !== 'all' && x !== 'none')) {
+        const ids = key.split(',');
+        if (!ids.every((id) => target[id] && id !== 'all' && id !== 'none')) {
           return undefined;
         }
         return {
-          id: k,
+          id: key,
           multi: true,
           ids,
           letter: String(ids.length),
           color: '#54656f',
-          name: ids.length === 2 ? ids.map((x) => t[x].name).join(' + ') : ids.length + ' אפליקציות',
-          chats: ids.reduce((n, x) => n + t[x].chats, 0),
+          name: ids.length === 2 ? ids.map((id) => target[id].name).join(' + ') : ids.length + ' אפליקציות',
+          chats: ids.reduce((total, id) => total + target[id].chats, 0),
         };
       },
     });
 
-    const withId = (p) => {
-      if (p.baseName || !p.id || !P[p.id]) {
+    const withId = (person) => {
+      if (person.baseName || !person.id || !PEOPLE[person.id]) {
         return;
       }
-      p.baseName = p.name;
-      p.name = '\u2068' + p.name + '\u2069 (\u2066' + p.id + '\u2069)';
+      person.baseName = person.name;
+      person.name = '\u2068' + person.name + '\u2069 (\u2066' + person.id + '\u2069)';
     };
     subjects.forEach(withId);
-    Object.values(P).forEach(withId);
-    g.STData = {
+    Object.values(PEOPLE).forEach(withId);
+    globalScope.STData = {
       apps,
       appById: appProxy,
-      P,
+      P: PEOPLE,
       chats,
       subjects,
       subjectById,

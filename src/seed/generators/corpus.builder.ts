@@ -14,29 +14,29 @@ export function buildCorpus(): any {
   if (memo.cached) {
     return memo.cached;
   }
-  const g: any = {};
-  installExtendedCorpus(g);
-  installBaseCorpus(g);
-  installQueueFeed(g);
-  const D = g.STData;
-  const apps = D.apps;
+  const globalScope: any = {};
+  installExtendedCorpus(globalScope);
+  installBaseCorpus(globalScope);
+  installQueueFeed(globalScope);
+  const data = globalScope.STData;
+  const apps = data.apps;
   const appById: Record<string, any> = {};
-  apps.forEach((a: any) => (appById[a.id] = a));
-  appById['none'] = D.appById.none;
+  apps.forEach((app: any) => (appById[app.id] = app));
+  appById['none'] = data.appById.none;
   memo.cached = {
     apps,
     appNone: appById['none'],
-    people: D.P,
-    chats: D.chats.map((c: any) => {
-      const { app, lastSender, ...rest } = c;
+    people: data.P,
+    chats: data.chats.map((chat: any) => {
+      const { app, lastSender, ...rest } = chat;
       return { ...rest, lastSenderId: lastSender ? lastSender.id : null };
     }),
-    subjects: D.subjects,
-    notifications: D.notifications,
-    translators: D.translators,
-    zones: D.zones,
-    dateRange: D.dateRange,
-    today: g.ST_TODAY,
+    subjects: data.subjects,
+    notifications: data.notifications,
+    translators: data.translators,
+    zones: data.zones,
+    dateRange: data.dateRange,
+    today: globalScope.ST_TODAY,
   };
   return memo.cached;
 }
