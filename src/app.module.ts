@@ -1,19 +1,27 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
-import { DEFAULT_MONGO_URI } from './shared/consts/app.consts';
+import { TAVOR_CONNECTION, WATSON_CONNECTION } from './shared/consts/connections.consts';
+import { AuthModule } from './shared/auth/auth.module';
 import { CorpusModule } from './modules/corpus/corpus.module';
-import { CapsulesModule } from './modules/capsules/capsules.module';
+import { MessageModule } from './modules/message/message.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     MongooseModule.forRootAsync({
+      connectionName: WATSON_CONNECTION,
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({ uri: config.get<string>('MONGO_URI') ?? DEFAULT_MONGO_URI }),
+      useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('WATSON_MONGO_URI') }),
     }),
+    MongooseModule.forRootAsync({
+      connectionName: TAVOR_CONNECTION,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('MONGO_URI') }),
+    }),
+    AuthModule,
     CorpusModule,
-    CapsulesModule,
+    MessageModule,
   ],
 })
 export class AppModule {}

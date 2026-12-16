@@ -1,10 +1,11 @@
+import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';
-import { API_PREFIX, DEFAULT_PORT } from './shared/consts/app.consts';
 
 async function bootstrap(): Promise<void> {
   const app = await NestFactory.create(AppModule);
-  app.setGlobalPrefix(API_PREFIX);
-  await app.listen(process.env.PORT ?? DEFAULT_PORT);
+  const config = app.get(ConfigService);
+  app.setGlobalPrefix('api/v1');
+  await app.listen(config.getOrThrow<string>('PORT'));
 }
 void bootstrap();

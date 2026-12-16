@@ -1,61 +1,78 @@
 # CLAUDE.md — Smalltalk server
 
 NestJS 11 API for Smalltalk (`smalltalk-server`). The client is the sibling repo `../smalltalk-client`
-(GitHub `hadar-pugatzky/smalltalk-client`); both are grouped in the GitHub Project "smalltalk". Serves the data the client loads, from a local MongoDB.
+(GitHub `hadar-pugatzky/smalltalk-client`); both are grouped in the GitHub Project "smalltalk". Serves the data the client loads, from two local MongoDB databases that mirror production.
 Conventions follow the team standard (Buster repo, `dev` branch, `app/server/CLAUDE.md`), with MongoDB/Mongoose in
 place of Postgres/TypeORM.
 
 ## Tech Stack
 - NestJS 11 / Node.js / TypeScript (strict)
 - MongoDB (local, Homebrew `mongodb-community`) via **Mongoose** (`@nestjs/mongoose`)
-- Jest (unit tests only)
+- No spec/unit test files: verify with type-check, lint, build and requests against the running server
 
 ## Commands
 ```bash
-npm run start:dev    # Watch mode, http://localhost:3000/api
+npm run start        # Watch mode (same as start:dev), http://localhost:3000/api/v1
 npm run build        # Compile to dist/
 npm run lint         # ESLint with auto-fix
-npm run seed         # (Re)load the mock data into MongoDB — drops and refills every collection
-npm run test         # Unit tests (src/**/*.spec.ts) — no e2e tests
 ```
 
-Env (`.env`, see `.env.example`): `MONGO_URI` (default `mongodb://localhost:27017/smalltalk`), `PORT` (default 3000).
+Env (`.env`, see `.env.example`), **required, no defaults in code** (the server stops if one is
+missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `WATSON_MONGO_URI` (locally
+`mongodb://localhost:27017/watson`), `PORT`. The `api/v1` prefix is set in `main.ts`. Optional, local only:
+`DEV_ALLOWED_APPS` (`all` by default, or comma-separated application ids), `DEV_USER_EMAIL`.
+`.env` is read at startup: restart the server after changing it.
 
-## Endpoints (global prefix `/api`)
-| Method | Path              | Returns                                                                  |
-| ------ | ----------------- | ------------------------------------------------------------------------ |
-| GET    | `/api/bootstrap`  | The whole corpus (`CorpusDto`), 503 if the DB is not seeded. Cached in memory: restart the server after a re-seed |
-| GET    | `/api/capsules?q=`| Capsules whose name matches `q` (prefix/word-prefix first, then contains) |
+## Production architecture (what this server mirrors)
+- **Watson** (an external collector) keeps ingesting chats from the apps into its MongoDB: `messages`, `chatrooms`,
+  `attachments`, `users`, `applications`. This server **only reads** it (services only ever `find` on watson models).
+  The `messages`, `chatrooms` and `attachments` schemas are the real shapes; `users` and `applications` are guesses.
+- **tavor** is our own DB. The only real data we write is read receipts (`MessageRead` → `messagereads`,
+  `{ messageId, appUserEmail }`, upserted by `POST message/update-reads`, not built yet). That is all tavor holds.
+- **Other services own the rest** (not our DBs, not this server): `smalltalk-alerts` (notifications, saved searches,
+  queues, alerts), a translation service (translators), `vectavor` (capsules). Time zones are a client constant, "today"
+  is the real date, the default date range is a client default.
+- **UI flow:** app → user → chatroom → messages. Users come from Watson (`chatrooms.all_users` → `users`; a sender
+  missing from `users` falls back to `from.display_name`). There is no "subject" in the data.
+- **Auth:** the gateway verifies the JWT; `AuthGuard` (global, `src/shared/auth/`) only decodes it into
+  `{ email, allowedApps }` (claim names in `auth.consts.ts`) and `@CurrentUser()` gives it to handlers. Outside
+  production a request without a token gets the dev user.
+- **Access rule:** a user never sees a chatroom (or its messages/attachments) whose `application` is not in
+  `allowedApps`. Every read-only query starts from `allowedAppsFilter(user)`; attachments have no `application`, so
+  they are reached through allowed chatrooms. A room the user may not see is a 404, never a 403.
+- Watson writes all the time: **nothing is cached**.
 
-## Collections
-`apps` (incl. the `none` app, `isNone: true`), `people`, `chats`, `attachments`, `subjects`, `notifications`,
-`translators`, `zones`, `capsules`, `settings` (one doc, `key: 'corpus'`, with `dateRange` and `today`).
+## Endpoints (global prefix `/api/v1`)
+| Method | Path                  | Returns                                                                  |
+| ------ | --------------------- | ------------------------------------------------------------------------ |
+| GET    | `/api/v1/bootstrap`   | The corpus (`CorpusDto`) the client loads at startup, limited to the user's allowed apps. **Temporary bridge** |
 
-Every document carries `order` (its seed position); `BaseRepository.findAll` sorts by it and strips `_id`, `__v`,
-`order` from responses.
+**The bootstrap bridge is temporary.** The client is moving to per-resource endpoints loaded by stores (apps, chat
+rooms, paged messages, neighbors, read receipts, search on the server). Each phase shrinks the bridge; it is deleted
+at the end, with nothing left of it. Do not add features to it. `src/modules/corpus/utils/` rebuilds the old client
+shape from Watson documents (days, `HH:MM` and relative day labels in UTC+3, previews, avatar colors). Its `subjects`
+are the users column (every member of a visible chatroom); chats have `owner: null` (a chat belongs to every member),
+so own-message sides (`dir: 'out'`) wait for the per-user messages endpoint. Notifications, translators and zones are
+empty; `today` is the real date.
 
-**Attachments:** every media item (pdf, image, video, audio/recording, doc…) is its own document
-`{ id, chatId, msgId?, isInGallery, sender?, time?, ...media fields }`. In `chats`, a message's media is an
-`attachId` and the chat has no `gallery`; `joinAttachments` (`src/modules/attachments/utils/attachments-split.util.ts`)
-puts them back for `/api/bootstrap`. A file sent in a message and shown in the gallery is ONE document
-(`isInGallery: true`); media that is only in a message gets `id: att_<msgId>`, `isInGallery: false`. Media is metadata only for now (no file bytes).
-
-## Seed
-`src/seed/generators/` holds the mock data generators moved verbatim from the client (`// @ts-nocheck`, excluded from
-lint). They shift every date so the newest messages land on the day the seed runs — the stored data is a snapshot of
-that day; re-run `npm run seed` to refresh.
+## Data (no seed)
+There is no seed script and no mock data in the code. The local `watson` and `tavor` databases are the only copy of
+the mock data (Watson's real shapes, real ObjectIds, real `Date`s); don't drop them. If they are lost, the old
+generators and seed are in git history (`src/seed/`).
 
 ## Architecture
 Each feature lives in `src/modules/<feature>/`: `<feature>.module.ts`, `<feature>.controller.ts`,
-`<feature>.service.ts` (logic), `types/<topic>.types.ts`, `consts/`, `utils/` (pure functions, unit-tested).
+`<feature>.service.ts` (logic), `types/<topic>.types.ts`, `consts/`, `utils/` (pure functions).
 
-Collections are pass-through (`strict: false`): schemas live in `src/shared/schemas/collections.schema.ts`, one
-repository per collection is built by `collectionRepositoryProvider(COLLECTIONS.x)`
-(`shared/repositories/collection.repository.ts`, extends `BaseRepository`) and injected with
-`@Inject(repositoryToken(COLLECTIONS.x))`.
+`app.module.ts` opens the two connections (`WATSON_CONNECTION`, `TAVOR_CONNECTION`). Each feature module registers
+the models it uses with `MongooseModule.forFeature([...], <connection>)`, and its services inject the model itself (no
+repository layer):
+- watson: schema classes in `src/shared/schemas/` (`@Schema`/`@Prop`, every `@Prop` with an explicit `type`); inject with `@InjectModel(Message.name, WATSON_CONNECTION)` and
+  query with `.find(...).lean<Message[]>().exec()`. Never write it.
+- tavor: `MessageRead` (schema class, registered in `MessageModule`), the only tavor collection.
 
 ## Conventions
-- **Strict TypeScript**: no `any` (generators excepted), explicit types
+- **Strict TypeScript**: no `any`, explicit types
 - **Explicit access modifiers** on every class member; private members `_` prefix
 - **Booleans**: `is` prefix; **Constants**: UPPER_SNAKE_CASE in `consts/` folders
 - **`type`, never `interface`**

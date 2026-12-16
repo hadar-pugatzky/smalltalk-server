@@ -1,19 +1,75 @@
+import { Application } from '../../../shared/schemas/application.schema';
+import { Attachment } from '../../../shared/schemas/attachment.schema';
+import { ChatRoom } from '../../../shared/schemas/chat-room.schema';
+import { Message } from '../../../shared/schemas/message.schema';
+import { User } from '../../../shared/schemas/user.schema';
+
 /** A plain JSON object whose other fields the server passes through untouched. */
 export type JsonRecord = { [field: string]: unknown };
 
-/* ---- the corpus as the client receives it (GET /api/bootstrap) ---- */
+/* ---- the corpus as the client receives it (GET /api/v1/bootstrap) — a temporary bridge, see CLAUDE.md ---- */
 
-export type CorpusMessage = JsonRecord & { id: string; attach?: JsonRecord };
+export type CorpusAttachment = {
+  kind: string;
+  name: string;
+  size: string;
+  /** `present` once the collector downloaded the file, otherwise `requestable` */
+  state: string;
+  dur?: string;
+  pages?: number;
+  voice?: boolean;
+};
 
-export type CorpusDay = JsonRecord & { msgs: CorpusMessage[] };
+export type CorpusReply = { msgId: string; sender: string; text: string; kind?: string; name?: string };
 
-export type GalleryItem = JsonRecord & { id: string; msgId?: string };
+export type CorpusMessage = {
+  id: string;
+  reactions: never[];
+  sender: string;
+  dir: 'in' | 'out';
+  t: string;
+  text: string;
+  deleted?: true;
+  edited?: true;
+  reply?: CorpusReply;
+  attach?: CorpusAttachment;
+};
 
-export type CorpusChat = JsonRecord & { id: string; days: CorpusDay[]; gallery?: GalleryItem[] };
+export type CorpusDay = { date: string; iso: string; msgs: CorpusMessage[] };
 
-export type AppSource = JsonRecord & { id: string };
+export type GalleryItem = CorpusAttachment & { id: string; msgId: string; sender: string; time: string };
 
-export type Person = JsonRecord & { id: string };
+export type CorpusChat = {
+  id: string;
+  appId: string;
+  type: 'group' | 'dm';
+  title: string;
+  color: string;
+  letter: string;
+  participants: string[];
+  online: never[];
+  admins: never[];
+  left: never[];
+  time: string;
+  unread: number;
+  preview: string;
+  owner: string | null;
+  lastSenderId: string | null;
+  days: CorpusDay[];
+  gallery: GalleryItem[];
+};
+
+export type AppSource = { id: string; name: string; letter: string; color: string; chats: number };
+
+export type Person = {
+  id: string;
+  name: string;
+  baseName: string;
+  phone: string;
+  letter: string;
+  color: string;
+  subject?: true;
+};
 
 export type DateRange = { from: string | null; to: string | null; preset?: string };
 
@@ -30,16 +86,15 @@ export type CorpusDto = {
   today: string;
 };
 
-/* ---- the corpus as stored in MongoDB ---- */
+/* ---- what the bridge reads ---- */
 
-/** A message whose media lives in `attachments`; `attachId` points at it. */
-export type StoredMessage = JsonRecord & { id: string; attachId?: string };
-
-export type StoredDay = JsonRecord & { msgs: StoredMessage[] };
-
-/** A chat without media: message media and the gallery live in `attachments`. */
-export type StoredChat = JsonRecord & { id: string; days: StoredDay[]; hasGallery: boolean };
-
-export type StoredApp = AppSource & { isNone?: boolean };
-
-export type CorpusSettings = { key: string; dateRange: DateRange; today: string };
+/** Everything the bridge needs, already limited to what the user may see. */
+export type CorpusSources = {
+  applications: Application[];
+  users: User[];
+  chatrooms: ChatRoom[];
+  messages: Message[];
+  attachments: Attachment[];
+  /** today's local date, `YYYY-MM-DD` */
+  todayIso: string;
+};
