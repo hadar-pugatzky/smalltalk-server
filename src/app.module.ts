@@ -1,8 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
-import { TAVOR_CONNECTION, WATSON_CONNECTION } from './shared/consts/connections.consts';
+import { TAVOR_CONNECTION, VECTAVOR_CONNECTION, WATSON_CONNECTION } from './shared/consts/connections.consts';
 import { AuthModule } from './shared/auth/auth.module';
+import { CapsuleModule } from './modules/capsule/capsule.module';
 import { CorpusModule } from './modules/corpus/corpus.module';
 import { MessageModule } from './modules/message/message.module';
 
@@ -19,7 +20,13 @@ import { MessageModule } from './modules/message/message.module';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('MONGO_URI') }),
     }),
+    MongooseModule.forRootAsync({
+      connectionName: VECTAVOR_CONNECTION,
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({ uri: config.getOrThrow<string>('VECTAVOR_MONGO_URI') }),
+    }),
     AuthModule,
+    CapsuleModule,
     CorpusModule,
     MessageModule,
   ],

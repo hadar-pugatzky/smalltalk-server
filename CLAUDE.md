@@ -17,9 +17,10 @@ npm run build        # Compile to dist/
 npm run lint         # ESLint with auto-fix
 ```
 
-Env (`.env`, see `.env.example`), **required, no defaults in code** (the server stops if one is
+Env (`.env`, gitignored), **required, no defaults in code** (the server stops if one is
 missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `WATSON_MONGO_URI` (locally
-`mongodb://localhost:27017/watson`), `PORT`. The `api/v1` prefix is set in `main.ts`. Optional, local only:
+`mongodb://localhost:27017/watson`), `PORT`, `VECTAVOR_MONGO_URI` (capsules, locally
+`mongodb://localhost:27017/vectavor`). The `api/v1` prefix is set in `main.ts`. Optional, local only:
 `DEV_ALLOWED_APPS` (`all` by default, or comma-separated application ids), `DEV_USER_EMAIL`.
 `.env` is read at startup: restart the server after changing it.
 
@@ -46,6 +47,14 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `
 | Method | Path                  | Returns                                                                  |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
 | GET    | `/api/v1/bootstrap`   | The corpus (`CorpusDto`) the client loads at startup, limited to the user's allowed apps. **Temporary bridge** |
+| GET    | `/api/v1/capsule?searchQuery=&skip=&limit=` | `BaseCapsule[]` (no terms, `termsAmount`; name-prefix matches first)|
+| GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
+| POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
+
+**Capsules** (`src/modules/capsule/`) are read straight from the local `vectavor` DB (`VECTAVOR_CONNECTION`,
+collection `capsules`, documents shaped like `CapsuleWithTerms` without `termsAmount`; read-only). No Vectavor HTTP
+service or mock: the server only has to serve the client what it needs. Don't drop the DB; the old capsule generator is
+in git history (`534b6a1`).
 
 **The bootstrap bridge is temporary.** The client is moving to per-resource endpoints loaded by stores (apps, chat
 rooms, paged messages, neighbors, read receipts, search on the server). Each phase shrinks the bridge; it is deleted
@@ -69,6 +78,7 @@ the models it uses with `MongooseModule.forFeature([...], <connection>)`, and it
 repository layer):
 - watson: schema classes in `src/shared/schemas/` (`@Schema`/`@Prop`, every `@Prop` with an explicit `type`); inject with `@InjectModel(Message.name, WATSON_CONNECTION)` and
   query with `.find(...).lean<Message[]>().exec()`. Never write it.
+- vectavor: `Capsule` (schema in `src/shared/schemas/`, registered in `CapsuleModule`), read-only.
 - tavor: `MessageRead` (schema class, registered in `MessageModule`), the only tavor collection.
 
 ## Conventions
