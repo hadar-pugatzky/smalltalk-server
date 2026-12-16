@@ -50,6 +50,9 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `
 | GET    | `/api/v1/capsule?searchQuery=&skip=&limit=` | `BaseCapsule[]` (no terms, `termsAmount`; name-prefix matches first)|
 | GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
 | POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
+| POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt }[], total }`, newest first |
+
+**Search** (`src/modules/search/`) serves the client's four searches (`complexSearch`, `generalSearch`, `combinedSearchQuery` needs `contactId`, `chatSearch` needs `chatId`). Every search starts from the allowed apps (narrowed, never widened, by `appIds`) and the `dateRange` (local days in UTC+3, both ends included). A query tree is translated to a Mongo filter with the client's semantics (`utils/search-filter.util.ts`): `content` (regex on `content`; capsules expanded from `vectavor`), `sender`, `chat`, `attachment` (`kindIs` via `attachments.file_extension`), `date`; `language` is not in the data and matches all.
 
 **Capsules** (`src/modules/capsule/`) are read straight from the local `vectavor` DB (`VECTAVOR_CONNECTION`,
 collection `capsules`, documents shaped like `CapsuleWithTerms` without `termsAmount`; read-only). No Vectavor HTTP

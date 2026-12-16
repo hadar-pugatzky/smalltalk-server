@@ -6,6 +6,7 @@ import { AuthModule } from './shared/auth/auth.module';
 import { CapsuleModule } from './modules/capsule/capsule.module';
 import { CorpusModule } from './modules/corpus/corpus.module';
 import { MessageModule } from './modules/message/message.module';
+import { SearchModule } from './modules/search/search.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { MessageModule } from './modules/message/message.module';
     CapsuleModule,
     CorpusModule,
     MessageModule,
+    SearchModule,
   ],
 })
 export class AppModule {}
