@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { AuthUser } from '../../shared/auth/types/auth.types';
+import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { allowedAppIds } from '../../shared/auth/utils/allowed-apps.util';
 import { VECTAVOR_CONNECTION, WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { Attachment } from '../../shared/schemas/attachment.schema';
@@ -36,8 +36,8 @@ export class SearchService {
     @InjectModel(Capsule.name, VECTAVOR_CONNECTION) private readonly _capsules: Model<Capsule>,
   ) {}
 
-  public async search(user: AuthUser, request: SearchRequest): Promise<SearchResult> {
-    const filter = await this._buildFilter(user, request);
+  public async search(token: FullVerifiedToken, request: SearchRequest): Promise<SearchResult> {
+    const filter = await this._buildFilter(token, request);
     const skip = Math.max(0, request.skip ?? 0);
     const limit = Math.min(SEARCH_MAX_LIMIT, Math.max(1, request.limit ?? SEARCH_DEFAULT_LIMIT));
     const [messages, total] = await Promise.all([
@@ -60,8 +60,8 @@ export class SearchService {
     };
   }
 
-  private async _buildFilter(user: AuthUser, request: SearchRequest): Promise<MessageFilter> {
-    const applications = this._applications(user, request.appIds);
+  private async _buildFilter(token: FullVerifiedToken, request: SearchRequest): Promise<MessageFilter> {
+    const applications = this._applications(token, request.appIds);
     const [scope, lookups] = await Promise.all([this._scopeFilter(applications, request), this._lookups(request)]);
     const queryFilter = request.tree
       ? treeFilter(request.tree, lookups)
@@ -79,8 +79,8 @@ export class SearchService {
   }
 
   /** The allowed applications, narrowed to the requested ones (never widened). */
-  private _applications(user: AuthUser, appIds: string[] | null | undefined): Types.ObjectId[] {
-    const allowed = allowedAppIds(user);
+  private _applications(token: FullVerifiedToken, appIds: string[] | null | undefined): Types.ObjectId[] {
+    const allowed = allowedAppIds(token);
     if (!appIds) {
       return allowed;
     }

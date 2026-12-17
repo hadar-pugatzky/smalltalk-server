@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import { CorpusDto } from './types/corpus.types';
 import { assembleCorpus } from './utils/corpus-assemble.util';
 import { localIso } from './utils/display-labels.util';
-import { AuthUser } from '../../shared/auth/types/auth.types';
+import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { allowedAppsFilter } from '../../shared/auth/utils/allowed-apps.util';
 import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { Application } from '../../shared/schemas/application.schema';
@@ -32,15 +32,15 @@ export class CorpusService {
     private readonly _users: Model<User>,
   ) {}
 
-  public async getCorpus(user: AuthUser): Promise<CorpusDto> {
+  public async getCorpus(token: FullVerifiedToken): Promise<CorpusDto> {
     const [applications, chatrooms] = await Promise.all([
-      this._applications.find(allowedAppsFilter(user, '_id')).lean<Application[]>().exec(),
-      this._chatrooms.find(allowedAppsFilter(user)).lean<ChatRoom[]>().exec(),
+      this._applications.find(allowedAppsFilter(token, '_id')).lean<Application[]>().exec(),
+      this._chatrooms.find(allowedAppsFilter(token)).lean<ChatRoom[]>().exec(),
     ]);
     const chatroomIds = chatrooms.map((chatroom) => chatroom._id);
     const [messages, attachments] = await Promise.all([
       this._messages
-        .find({ 'to.chat_room_id': { $in: chatroomIds }, ...allowedAppsFilter(user) })
+        .find({ 'to.chat_room_id': { $in: chatroomIds }, ...allowedAppsFilter(token) })
         .lean<Message[]>()
         .exec(),
       this._attachments

@@ -2,12 +2,14 @@ import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { decodeJwtUser } from './utils/jwt-decode.util';
-import { AuthUser, AuthenticatedRequest } from './types/auth.types';
+import { decodeFullVerifiedToken } from './utils/jwt-decode.util';
+import { AuthenticatedRequest, FullVerifiedToken } from './types/auth.types';
 import {
   BEARER_PREFIX,
   DEFAULT_DEV_USER_EMAIL,
   DEV_ALL_APPS,
+  DEV_USER_FIRST_NAME,
+  DEV_USER_LAST_NAME,
   PRODUCTION_NODE_ENV,
   INVALID_TOKEN_MESSAGE,
   MISSING_TOKEN_MESSAGE,
@@ -16,8 +18,9 @@ import { WATSON_CONNECTION } from '../consts/connections.consts';
 import { Application } from '../schemas/application.schema';
 
 /**
- * Puts the signed-in user on every request. The gateway verifies the JWT; this guard only decodes it.
- * Outside production a request without a token gets the dev user from `DEV_USER_EMAIL` / `DEV_ALLOWED_APPS`.
+ * Puts the decoded token on every request (read with `@GetFullVerifiedTokenWithApiKey()`). The gateway verifies the
+ * JWT and the API key; this guard only decodes the token. Outside production a request without a token gets the dev
+ * user's token, from `DEV_USER_EMAIL` / `DEV_ALLOWED_APPS`.
  */
 @Injectable()
 export class AuthGuard implements CanActivate {
@@ -31,33 +34,46 @@ export class AuthGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.headers.authorization;
     if (header?.startsWith(BEARER_PREFIX)) {
-      const user = decodeJwtUser(header.slice(BEARER_PREFIX.length));
-      if (!user) {
+      const token = decodeFullVerifiedToken(header.slice(BEARER_PREFIX.length));
+      if (!token) {
         throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
       }
-      request.user = user;
+      request.token = token;
       return true;
     }
     if (this._config.get<string>('NODE_ENV') === PRODUCTION_NODE_ENV) {
       throw new UnauthorizedException(MISSING_TOKEN_MESSAGE);
     }
-    request.user = await this._devUser();
+    request.token = await this._devToken();
     return true;
   }
 
-  private async _devUser(): Promise<AuthUser> {
+  private async _devToken(): Promise<FullVerifiedToken> {
     const email = this._config.get<string>('DEV_USER_EMAIL') ?? DEFAULT_DEV_USER_EMAIL;
+    const username = email.split('@')[0];
+    const fullName = `${DEV_USER_FIRST_NAME} ${DEV_USER_LAST_NAME}`;
+    return {
+      username,
+      fullName,
+      email,
+      groups: [],
+      firstName: DEV_USER_FIRST_NAME,
+      lastName: DEV_USER_LAST_NAME,
+      displayName: fullName,
+      uniqueId: username,
+      allowedApps: await this._devAllowedApps(),
+    };
+  }
+
+  private async _devAllowedApps(): Promise<string[]> {
     const setting = this._config.get<string>('DEV_ALLOWED_APPS') ?? DEV_ALL_APPS;
     if (setting.trim() === DEV_ALL_APPS) {
       const applications = await this._applications.find({}, { _id: 1 }).lean<Application[]>().exec();
-      return { email, allowedApps: applications.map((application) => application._id.toHexString()) };
+      return applications.map((application) => application._id.toHexString());
     }
-    return {
-      email,
-      allowedApps: setting
-        .split(',')
-        .map((id) => id.trim())
-        .filter(Boolean),
-    };
+    return setting
+      .split(',')
+      .map((id) => id.trim())
+      .filter(Boolean);
   }
 }

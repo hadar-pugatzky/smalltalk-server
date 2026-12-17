@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
-import { CurrentUser } from '../../shared/auth/current-user.decorator';
-import type { AuthUser } from '../../shared/auth/types/auth.types';
+import { GetFullVerifiedTokenWithApiKey } from '../../shared/auth/full-verified-token-with-apikey.decorator';
+import type { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { SEARCH_TYPES } from './consts/search.consts';
 import { SearchService } from './search.service';
 import type { SearchRequest } from './types/search.types';
@@ -17,9 +17,12 @@ export class SearchController {
   /** A page of matching messages (newest first) and the total; see `SearchRequest`. */
   @Post()
   @HttpCode(HttpStatus.OK)
-  public async search(@CurrentUser() user: AuthUser, @Body() body: SearchRequest): Promise<SearchResult> {
+  public async search(
+    @GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken,
+    @Body() body: SearchRequest,
+  ): Promise<SearchResult> {
     this._validate(body);
-    return this._searchService.search(user, body);
+    return this._searchService.search(token, body);
   }
 
   private _validate(body: SearchRequest | undefined): void {

@@ -1,8 +1,8 @@
 import { Controller, Get } from '@nestjs/common';
 import { CorpusService } from './corpus.service';
 import { CorpusDto } from './types/corpus.types';
-import { CurrentUser } from '../../shared/auth/current-user.decorator';
-import type { AuthUser } from '../../shared/auth/types/auth.types';
+import { GetFullVerifiedTokenWithApiKey } from '../../shared/auth/full-verified-token-with-apikey.decorator';
+import type { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 
 @Controller()
 export class CorpusController {
@@ -10,7 +10,7 @@ export class CorpusController {
 
   /** Everything the client loads at startup, limited to the user's allowed apps. Temporary: see CLAUDE.md. */
   @Get('bootstrap')
-  public async getBootstrap(@CurrentUser() user: AuthUser): Promise<CorpusDto> {
-    return this._corpusService.getCorpus(user);
+  public async getBootstrap(@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken): Promise<CorpusDto> {
+    return this._corpusService.getCorpus(token);
   }
 }

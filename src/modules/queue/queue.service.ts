@@ -1,13 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { AuthUser } from '../../shared/auth/types/auth.types';
+import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { TAVOR_CONNECTION } from '../../shared/consts/connections.consts';
 import { Queue } from '../../shared/schemas/queue.schema';
 import { QueueSeen } from '../../shared/schemas/queue-seen.schema';
 import { StoredDocument } from '../../shared/types/owned-document.types';
 import { createOwn, removeOwn, toOwnedDto, updateOwn, visibleFilter } from '../../shared/utils/owned-document.util';
 import { SEEN_BY_ME } from './consts/queue.consts';
+import { CreateQueueDto } from './dto/create-queue.dto';
+import { UpdateQueueDto } from './dto/update-queue.dto';
 import { QueueDto, QueueSeenMap } from './types/queue.types';
 
 /** Queues (the user's own plus the team's shared ones) and the team's seen marks, in our `smalltalk` database. */
@@ -19,44 +21,44 @@ export class QueueService {
   ) {}
 
   /** In creation order: the board keeps its columns where they were. */
-  public async list(user: AuthUser): Promise<QueueDto[]> {
+  public async getAll(token: FullVerifiedToken): Promise<QueueDto[]> {
     const documents = await this._queueModel
-      .find(visibleFilter(user))
+      .find(visibleFilter(token))
       .sort({ _id: 1 })
       .lean<StoredDocument<Queue>[]>()
       .exec();
-    return documents.map((document) => toOwnedDto(document, user));
+    return documents.map((document) => toOwnedDto(document, token));
   }
 
-  public async create(user: AuthUser, fields: Partial<Queue>): Promise<QueueDto> {
-    return createOwn(this._queueModel, user, { ...fields, shared: false });
+  public async create(fields: CreateQueueDto, token: FullVerifiedToken): Promise<QueueDto> {
+    return createOwn(this._queueModel, { ...fields, shared: false }, token);
   }
 
-  public async update(user: AuthUser, id: string, fields: Partial<Queue>): Promise<QueueDto> {
-    return updateOwn(this._queueModel, user, id, fields);
+  public async update(id: string, fields: UpdateQueueDto, token: FullVerifiedToken): Promise<QueueDto> {
+    return updateOwn(this._queueModel, id, fields, token);
   }
 
-  public async remove(user: AuthUser, id: string): Promise<void> {
-    return removeOwn(this._queueModel, user, id);
+  public async remove(id: string, token: FullVerifiedToken): Promise<void> {
+    return removeOwn(this._queueModel, id, token);
   }
 
   /** Every seen mark of the team; the user's own come back as `by: 'me'`. */
-  public async seen(user: AuthUser): Promise<QueueSeenMap> {
+  public async getSeen(token: FullVerifiedToken): Promise<QueueSeenMap> {
     const records = await this._queueSeenModel.find().lean<QueueSeen[]>().exec();
     return records.reduce<QueueSeenMap>(
       (seenMap, record) => ({
         ...seenMap,
-        [record.itemId]: { by: record.by === user.email ? SEEN_BY_ME : record.by, at: record.at },
+        [record.itemId]: { by: record.by === token.email ? SEEN_BY_ME : record.by, at: record.at },
       }),
       {},
     );
   }
 
   /** Marks items seen by the user; an item someone already marked keeps the first mark. */
-  public async markSeen(user: AuthUser, itemIds: string[], at: string): Promise<void> {
+  public async markSeen(itemIds: string[], at: string, token: FullVerifiedToken): Promise<void> {
     await this._queueSeenModel.bulkWrite(
       itemIds.map((itemId) => ({
-        updateOne: { filter: { itemId }, update: { $setOnInsert: { itemId, by: user.email, at } }, upsert: true },
+        updateOne: { filter: { itemId }, update: { $setOnInsert: { itemId, by: token.email, at } }, upsert: true },
       })),
     );
   }

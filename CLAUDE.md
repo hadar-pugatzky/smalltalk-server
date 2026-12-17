@@ -18,7 +18,7 @@ npm run lint         # ESLint with auto-fix
 ```
 
 Env (`.env`, gitignored), **required, no defaults in code** (the server stops if one is
-missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `WATSON_MONGO_URI` (locally
+missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`), `WATSON_MONGO_URI` (locally
 `mongodb://localhost:27017/watson`), `PORT`, `VECTAVOR_MONGO_URI` (capsules, locally
 `mongodb://localhost:27017/vectavor`). The `api/v1` prefix is set in `main.ts`. Optional, local only:
 `DEV_ALLOWED_APPS` (`all` by default, or comma-separated application ids), `DEV_USER_EMAIL`.
@@ -28,16 +28,18 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `
 - **Watson** (an external collector) keeps ingesting chats from the apps into its MongoDB: `messages`, `chatrooms`,
   `attachments`, `users`, `applications`. This server **only reads** it (services only ever `find` on watson models).
   The `messages`, `chatrooms` and `attachments` schemas are the real shapes; `users` and `applications` are guesses.
-- **tavor** is our own DB. The only real data we write is read receipts (`MessageRead` → `messagereads`,
-  `{ messageId, appUserEmail }`, upserted by `POST message/update-reads`, not built yet). That is all tavor holds.
+- **smalltalk** (connection `TAVOR_CONNECTION`) is our own DB. The only real data we write is read receipts (`MessageRead` → `messagereads`,
+  `{ messageId, appUserEmail }`, upserted by `POST message/update-reads`, not built yet). That is all we write there; its other collections are leftover mock seed data the server does not read.
 - **Other services own the rest** (not our DBs, not this server): `smalltalk-alerts` (notifications, saved searches,
   queues, alerts), a translation service (translators), `vectavor` (capsules). Time zones are a client constant, "today"
   is the real date, the default date range is a client default.
 - **UI flow:** app → user → chatroom → messages. Users come from Watson (`chatrooms.all_users` → `users`; a sender
   missing from `users` falls back to `from.display_name`). There is no "subject" in the data.
-- **Auth:** the gateway verifies the JWT; `AuthGuard` (global, `src/shared/auth/`) only decodes it into
-  `{ email, allowedApps }` (claim names in `auth.consts.ts`) and `@CurrentUser()` gives it to handlers. Outside
-  production a request without a token gets the dev user.
+- **Auth:** the gateway verifies the JWT and the API key; `AuthGuard` (global, `src/shared/auth/`) only decodes the
+  token into a `FullVerifiedToken` (`username`, `fullName`, `email`, `groups`, `firstName`, `lastName`, `displayName`,
+  `uniqueId`, `allowedApps`; claim names in `auth.consts.ts`), and handlers take it with
+  `@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken`. `email` and `allowedApps` are required (401 without
+  them). Outside production a request without a token gets the dev user's token.
 - **Access rule:** a user never sees a chatroom (or its messages/attachments) whose `application` is not in
   `allowedApps`. Every read-only query starts from `allowedAppsFilter(user)`; attachments have no `application`, so
   they are reached through allowed chatrooms. A room the user may not see is a 404, never a 403.
@@ -47,11 +49,16 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `
 | Method | Path                  | Returns                                                                  |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
 | GET    | `/api/v1/bootstrap`   | The corpus (`CorpusDto`) the client loads at startup, limited to the user's allowed apps. **Temporary bridge** |
+| GET    | `/api/v1/application?search=&skip=&limit=` | The user's permitted applications (`Application[]`, by name; `search` = name contains) |
+| GET    | `/api/v1/application/all?search=&skip=&limit=` | Every application, not scoped to the user        |
+| GET    | `/api/v1/application/search?applicationId=&phrase=&skip=&limit=` | Watson `Message[]` of one app whose content contains `phrase` (case-insensitive), newest first; `[]` when not permitted |
+| GET    | `/api/v1/application/search/count?applicationId=&phrase=` | `{ count }` of the above; `null` when not permitted |
+| GET    | `/api/v1/application/:id` | One permitted application; 404 when missing or not permitted       |
 | GET    | `/api/v1/capsule?searchQuery=&skip=&limit=` | `BaseCapsule[]` (no terms, `termsAmount`; name-prefix matches first)|
 | GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
 | POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
 | POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt }[], total }`, newest first |
-| GET    | `/api/v1/auth/me` | The signed-in user: `{ email, allowedApps }` |
+| GET    | `/api/v1/auth/me` | The request's decoded `FullVerifiedToken` |
 | GET    | `/api/v1/saved-search` | The user's saved searches (newest first) then the team's shared ones; each has `id` and `mine` |
 | POST / PATCH / DELETE | `/api/v1/saved-search`, `/:id` | Create; change or delete one of the user's own (someone else's id is 404). Deleting also deletes the user's alerts and queues on it |
 | GET / POST / PATCH / DELETE | `/api/v1/alert`, `/:id` | The user's alerts; owner only |
@@ -83,7 +90,7 @@ so own-message sides (`dir: 'out'`) wait for the per-user messages endpoint. Not
 empty; `today` is the real date.
 
 ## Data (no seed)
-There is no seed script and no mock data in the code. The local `watson` and `tavor` databases are the only copy of
+There is no seed script and no mock data in the code. The local `watson` and `smalltalk` databases are the only copy of
 the mock data (Watson's real shapes, real ObjectIds, real `Date`s); don't drop them. If they are lost, the old
 generators and seed are in git history (`src/seed/`).
 
@@ -97,7 +104,7 @@ repository layer):
 - watson: schema classes in `src/shared/schemas/` (`@Schema`/`@Prop`, every `@Prop` with an explicit `type`); inject with `@InjectModel(Message.name, WATSON_CONNECTION)` and
   query with `.find(...).lean<Message[]>().exec()`. Never write it.
 - vectavor: `Capsule` (schema in `src/shared/schemas/`, registered in `CapsuleModule`), read-only.
-- tavor: `MessageRead` (schema class, registered in `MessageModule`), the only tavor collection.
+- smalltalk (`TAVOR_CONNECTION`): `MessageRead` (schema class, registered in `MessageModule`), the only collection the server uses.
 
 ## Conventions
 - **Strict TypeScript**: no `any`, explicit types
@@ -107,6 +114,12 @@ repository layer):
 - **No `for`/`while`/`let`**: use `map`, `filter`, `forEach`, `reduce`
 - **Always brace `if` statements**
 - **Full-word names**, lambda parameters included
+- **DTOs**: request query and body are classes in the module's `dto/` (`name.dto.ts`, class-validator decorators,
+  `@Type(() => Number)` for query numbers; the global `ValidationPipe` in `main.ts` validates, converts and drops
+  undeclared fields). Create and Update bodies are separate classes (Update: every field optional; pass it through
+  `definedFields` before writing, unsent fields are `undefined` on the instance). The handler takes its inputs
+  (`@Param`, `@Query() query: XDto`, `@Body() body: XDto`) then `@GetFullVerifiedTokenWithApiKey() token`, and calls
+  the service with the values first and `token` last.
 - **File names**: lowercase kebab-case, `name.kind.ts`
 
 ## Prettier

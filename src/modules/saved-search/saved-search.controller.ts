@@ -1,8 +1,8 @@
 import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
-import { CurrentUser } from '../../shared/auth/current-user.decorator';
-import type { AuthUser } from '../../shared/auth/types/auth.types';
-import { pickBody } from '../../shared/utils/owned-document.util';
-import { SAVED_SEARCH_FIELDS, SAVED_SEARCH_REQUIRED } from './consts/saved-search.consts';
+import { GetFullVerifiedTokenWithApiKey } from '../../shared/auth/full-verified-token-with-apikey.decorator';
+import type { FullVerifiedToken } from '../../shared/auth/types/auth.types';
+import { CreateSavedSearchDto } from './dto/create-saved-search.dto';
+import { UpdateSavedSearchDto } from './dto/update-saved-search.dto';
 import { SavedSearchService } from './saved-search.service';
 import { SavedSearchDto } from './types/saved-search.types';
 
@@ -12,29 +12,35 @@ export class SavedSearchController {
   public constructor(private readonly _savedSearchService: SavedSearchService) {}
 
   @Get()
-  public async list(@CurrentUser() user: AuthUser): Promise<SavedSearchDto[]> {
-    return this._savedSearchService.list(user);
+  public async getAll(@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken): Promise<SavedSearchDto[]> {
+    return this._savedSearchService.getAll(token);
   }
 
   @Post()
-  public async create(@CurrentUser() user: AuthUser, @Body() body: unknown): Promise<SavedSearchDto> {
-    return this._savedSearchService.create(user, pickBody(body, SAVED_SEARCH_FIELDS, SAVED_SEARCH_REQUIRED));
+  public async create(
+    @Body() body: CreateSavedSearchDto,
+    @GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken,
+  ): Promise<SavedSearchDto> {
+    return this._savedSearchService.create(body, token);
   }
 
   /** 404 when the id is not one of the user's own searches. */
   @Patch(':id')
   public async update(
-    @CurrentUser() user: AuthUser,
     @Param('id') id: string,
-    @Body() body: unknown,
+    @Body() body: UpdateSavedSearchDto,
+    @GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken,
   ): Promise<SavedSearchDto> {
-    return this._savedSearchService.update(user, id, pickBody(body, SAVED_SEARCH_FIELDS));
+    return this._savedSearchService.update(id, body, token);
   }
 
   /** Also deletes the user's alerts and queues on this search. */
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
-  public async remove(@CurrentUser() user: AuthUser, @Param('id') id: string): Promise<void> {
-    return this._savedSearchService.remove(user, id);
+  public async remove(
+    @Param('id') id: string,
+    @GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken,
+  ): Promise<void> {
+    return this._savedSearchService.remove(id, token);
   }
 }

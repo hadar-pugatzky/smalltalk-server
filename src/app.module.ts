@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TAVOR_CONNECTION, VECTAVOR_CONNECTION, WATSON_CONNECTION } from './shared/consts/connections.consts';
 import { AuthModule } from './shared/auth/auth.module';
 import { AlertModule } from './modules/alert/alert.module';
+import { ApplicationModule } from './modules/application/application.module';
 import { CapsuleModule } from './modules/capsule/capsule.module';
 import { CorpusModule } from './modules/corpus/corpus.module';
 import { MessageModule } from './modules/message/message.module';
@@ -31,6 +32,7 @@ import { SearchModule } from './modules/search/search.module';
     }),
     AuthModule,
     AlertModule,
+    ApplicationModule,
     CapsuleModule,
     CorpusModule,
     MessageModule,
