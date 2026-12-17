@@ -1,15 +1,23 @@
-import { ChatLookup, compareMessages, toCorpusChat } from './corpus-chats.util';
-import { avatarColor, avatarLetter, localIso, localTime, personDisplayName } from './display-labels.util';
-import { AppSource, CorpusChat, CorpusDto, CorpusSources, DateRange, JsonRecord, Person } from '../types/corpus.types';
+import { ChatLookup, compareMessages, toCorpusChat } from '../../../shared/utils/chat-shape.util';
+import {
+  avatarColor,
+  avatarLetter,
+  localIso,
+  localTime,
+  personDisplayName,
+} from '../../../shared/utils/display-labels.util';
+import { AppSource, CorpusChat, Person } from '../../../shared/types/client-shapes.types';
+import { CorpusDto, CorpusSources, DateRange, JsonRecord } from '../types/corpus.types';
 import { APP_ALL, APP_NONE, DEFAULT_RANGE_DAYS, DEFAULT_RANGE_PRESET } from '../consts/corpus.consts';
 import { MILLISECONDS_PER_DAY } from '../../../shared/consts/time.consts';
 import { Message } from '../../../shared/schemas/message.schema';
 
-function toPerson(id: string, name: string, handle: string, phone: string): Person {
+function toPerson(id: string, name: string, originalId: string, phone: string): Person {
   return {
     id,
-    name: personDisplayName(name, handle),
+    name: personDisplayName(name, originalId),
     baseName: name,
+    original_id: originalId,
     phone,
     letter: avatarLetter(name),
     color: avatarColor(id),

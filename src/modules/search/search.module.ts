@@ -5,6 +5,7 @@ import { Attachment, ATTACHMENT_SCHEMA } from '../../shared/schemas/attachment.s
 import { Capsule, CAPSULE_SCHEMA } from '../../shared/schemas/capsule.schema';
 import { ChatRoom, CHAT_ROOM_SCHEMA } from '../../shared/schemas/chat-room.schema';
 import { Message, MESSAGE_SCHEMA } from '../../shared/schemas/message.schema';
+import { ChatroomModule } from '../chatroom/chatroom.module';
 import { SearchController } from './search.controller';
 import { SearchService } from './search.service';
 
@@ -19,6 +20,7 @@ import { SearchService } from './search.service';
       WATSON_CONNECTION,
     ),
     MongooseModule.forFeature([{ name: Capsule.name, schema: CAPSULE_SCHEMA }], VECTAVOR_CONNECTION),
+    ChatroomModule,
   ],
   controllers: [SearchController],
   providers: [SearchService],

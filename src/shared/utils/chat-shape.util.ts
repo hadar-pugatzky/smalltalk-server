@@ -15,12 +15,12 @@ import {
   CorpusReply,
   GalleryItem,
   Person,
-} from '../types/corpus.types';
-import { OWN_MESSAGE_PREFIX } from '../consts/corpus.consts';
-import { EXTENSION_KINDS, UNKNOWN_EXTENSION_KIND } from '../../../shared/consts/attachment-kinds.consts';
-import { Attachment } from '../../../shared/schemas/attachment.schema';
-import { ChatRoom } from '../../../shared/schemas/chat-room.schema';
-import { Message } from '../../../shared/schemas/message.schema';
+} from '../types/client-shapes.types';
+import { OWN_MESSAGE_PREFIX } from '../consts/display.consts';
+import { EXTENSION_KINDS, UNKNOWN_EXTENSION_KIND } from '../consts/attachment-kinds.consts';
+import { Attachment } from '../schemas/attachment.schema';
+import { ChatRoom } from '../schemas/chat-room.schema';
+import { Message } from '../schemas/message.schema';
 
 /** Everything a chat is built from, indexed once for all chats. */
 export type ChatLookup = {

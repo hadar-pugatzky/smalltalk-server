@@ -1,3 +1,5 @@
+import { ChatSummaries, MessageRecord } from '../../chatroom/types/chatroom.types';
+
 /**
  * The four searches the client runs. They share one endpoint and differ in scope:
  * - `complexSearch`: the complex-search window's query tree
@@ -46,11 +48,14 @@ export type SearchRequest = {
   limit?: number;
 };
 
-/** One matching message. */
-export type SearchHit = { id: string; chatId: string; sentAt: string };
+/** One matching message, as the conversation renders it, with the local day it belongs to. */
+export type SearchHit = { id: string; chatId: string; sentAt: string } & Pick<MessageRecord, 'day' | 'message'>;
 
-/** One page of hits, newest first, and how many match in all. */
-export type SearchResult = { items: SearchHit[]; total: number };
+/**
+ * One page of hits, newest first, and how many match in all, with the chats and people the hits mention (so the client
+ * can show a hit without loading its chat).
+ */
+export type SearchResult = { items: SearchHit[]; total: number } & ChatSummaries;
 
 /** A Mongo filter on the `messages` collection. */
 export type MessageFilter = Record<string, unknown>;

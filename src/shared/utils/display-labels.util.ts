@@ -1,4 +1,4 @@
-import { CorpusAttachment, CorpusMessage } from '../types/corpus.types';
+import { CorpusAttachment, CorpusMessage } from '../types/client-shapes.types';
 import {
   ATTACHMENT_LABELS,
   AUDIO_LABEL,
@@ -15,12 +15,8 @@ import {
   WEEKDAY_NAMES,
   WEEKDAY_PREFIX,
   YESTERDAY_LABEL,
-} from '../consts/corpus.consts';
-import {
-  DISPLAY_UTC_OFFSET_HOURS,
-  MILLISECONDS_PER_DAY,
-  MILLISECONDS_PER_HOUR,
-} from '../../../shared/consts/time.consts';
+} from '../consts/display.consts';
+import { DISPLAY_UTC_OFFSET_HOURS, MILLISECONDS_PER_DAY, MILLISECONDS_PER_HOUR } from '../consts/time.consts';
 
 /** `date` moved to the display time zone, so its UTC fields read as local time. */
 function toDisplayZone(date: Date): Date {

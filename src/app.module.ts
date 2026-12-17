@@ -6,11 +6,13 @@ import { AuthModule } from './shared/auth/auth.module';
 import { AlertModule } from './modules/alert/alert.module';
 import { ApplicationModule } from './modules/application/application.module';
 import { CapsuleModule } from './modules/capsule/capsule.module';
+import { ChatroomModule } from './modules/chatroom/chatroom.module';
 import { CorpusModule } from './modules/corpus/corpus.module';
 import { MessageModule } from './modules/message/message.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { SavedSearchModule } from './modules/saved-search/saved-search.module';
 import { SearchModule } from './modules/search/search.module';
+import { UserModule } from './modules/user/user.module';
 
 @Module({
   imports: [
@@ -34,11 +36,13 @@ import { SearchModule } from './modules/search/search.module';
     AlertModule,
     ApplicationModule,
     CapsuleModule,
+    ChatroomModule,
     CorpusModule,
     MessageModule,
     QueueModule,
     SavedSearchModule,
     SearchModule,
+    UserModule,
   ],
 })
 export class AppModule {}

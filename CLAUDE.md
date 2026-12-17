@@ -57,7 +57,7 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`
 | GET    | `/api/v1/capsule?searchQuery=&skip=&limit=` | `BaseCapsule[]` (no terms, `termsAmount`; name-prefix matches first)|
 | GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
 | POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
-| POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt }[], total }`, newest first |
+| POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt, day: { date, iso }, message }[], total, chats: Record<id, ChatSummary>, people }`, newest first; hits in rooms the user can't see are dropped |
 | GET    | `/api/v1/auth/me` | The request's decoded `FullVerifiedToken` |
 | GET    | `/api/v1/saved-search` | The user's saved searches (newest first) then the team's shared ones; each has `id` and `mine` |
 | POST / PATCH / DELETE | `/api/v1/saved-search`, `/:id` | Create; change or delete one of the user's own (someone else's id is 404). Deleting also deletes the user's alerts and queues on it |
@@ -66,6 +66,13 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`
 | GET    | `/api/v1/queue/seen` | Seen marks by queue item id, `{ by, at }`; the user's own have `by: 'me'` |
 | POST   | `/api/v1/queue/seen` | Body `{ itemIds, at }`: marks items seen for the whole team (the first mark stays) |
 | DELETE | `/api/v1/queue/seen/:itemId` | Puts an item back in the queue |
+| GET    | `/api/v1/user?appIds=&from=&to=` | The users column: members of allowed chatrooms with messages in the range (`UserEntry[]`, newest activity first). `appIds` comma-separated narrows the allowed apps; dates `YYYY-MM-DD` |
+| POST   | `/api/v1/user/bulk` | Body `{ ids }` (max 500) → `Record<id, Person>`; names from `users`, else the sender name on their newest allowed message |
+| GET    | `/api/v1/chatroom?userId=&appIds=&from=&to=` | `{ chats: ChatSummary[], people }`: allowed rooms with messages in the range (all of `userId`'s when given), newest first; no `days` / `gallery` |
+| GET    | `/api/v1/chatroom/count-by-app` | `Record<applicationId, number>`: visible chats per allowed application |
+| GET    | `/api/v1/chatroom/:id?userId=` | `{ chat, people }`; 404 when missing or not allowed |
+| GET    | `/api/v1/chatroom/:id/messages?ownerId=&before=&after=&around=&limit=` | `{ days, people, hasOlder, hasNewer }`: a page of messages (default the newest 50, max 200); `before` / `after` / `around` are message ids; `ownerId` sets `dir` |
+| GET    | `/api/v1/chatroom/:id/gallery` | The room's media items |
 
 **Search** (`src/modules/search/`) serves the client's four searches (`complexSearch`, `generalSearch`, `combinedSearchQuery` needs `contactId`, `chatSearch` needs `chatId`). Every search starts from the allowed apps (narrowed, never widened, by `appIds`) and the `dateRange` (local days in UTC+3, both ends included). A query tree is translated to a Mongo filter with the client's semantics (`utils/search-filter.util.ts`): `content` (regex on `content`; capsules expanded from `vectavor`), `sender`, `chat`, `attachment` (`kindIs` via `attachments.file_extension`), `date`; `language` is not in the data and matches all.
 

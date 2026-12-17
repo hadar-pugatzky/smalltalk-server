@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { CorpusDto } from './types/corpus.types';
 import { assembleCorpus } from './utils/corpus-assemble.util';
-import { localIso } from './utils/display-labels.util';
+import { localIso } from '../../shared/utils/display-labels.util';
 import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { allowedAppsFilter } from '../../shared/auth/utils/allowed-apps.util';
 import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';

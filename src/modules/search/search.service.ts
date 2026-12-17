@@ -8,7 +8,8 @@ import { Attachment } from '../../shared/schemas/attachment.schema';
 import { Capsule } from '../../shared/schemas/capsule.schema';
 import { ChatRoom } from '../../shared/schemas/chat-room.schema';
 import { Message } from '../../shared/schemas/message.schema';
-import { SEARCH_DEFAULT_LIMIT, SEARCH_HIT_PROJECTION, SEARCH_MAX_LIMIT } from './consts/search.consts';
+import { ChatroomService } from '../chatroom/chatroom.service';
+import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT } from './consts/search.consts';
 import { MessageFilter, SearchRequest, SearchResult } from './types/search.types';
 import {
   FilterLookups,
@@ -34,6 +35,7 @@ export class SearchService {
     @InjectModel(ChatRoom.name, WATSON_CONNECTION) private readonly _chatrooms: Model<ChatRoom>,
     @InjectModel(Attachment.name, WATSON_CONNECTION) private readonly _attachments: Model<Attachment>,
     @InjectModel(Capsule.name, VECTAVOR_CONNECTION) private readonly _capsules: Model<Capsule>,
+    private readonly _chatroomService: ChatroomService,
   ) {}
 
   public async search(token: FullVerifiedToken, request: SearchRequest): Promise<SearchResult> {
@@ -41,22 +43,35 @@ export class SearchService {
     const skip = Math.max(0, request.skip ?? 0);
     const limit = Math.min(SEARCH_MAX_LIMIT, Math.max(1, request.limit ?? SEARCH_DEFAULT_LIMIT));
     const [messages, total] = await Promise.all([
-      this._messages
-        .find(filter, SEARCH_HIT_PROJECTION)
-        .sort({ sent_datetime: -1, _id: -1 })
-        .skip(skip)
-        .limit(limit)
-        .lean<Pick<Message, '_id' | 'to' | 'sent_datetime'>[]>()
-        .exec(),
+      this._messages.find(filter).sort({ sent_datetime: -1, _id: -1 }).skip(skip).limit(limit).lean<Message[]>().exec(),
       this._messages.countDocuments(filter).exec(),
     ]);
+    const [{ records, people: messagePeople }, { chats, people: chatPeople }] = await Promise.all([
+      this._chatroomService.messageRecords(messages, token),
+      this._chatroomService.summariesByIds(
+        messages.map((message) => message.to.chat_room_id.toHexString()),
+        token,
+      ),
+    ]);
+    const recordById = new Map(records.map((record) => [record.id, record]));
     return {
-      items: messages.map((message) => ({
-        id: message._id.toHexString(),
-        chatId: message.to.chat_room_id.toHexString(),
-        sentAt: message.sent_datetime.toISOString(),
-      })),
+      items: messages.flatMap((message) => {
+        const record = recordById.get(message._id.toHexString());
+        return record
+          ? [
+              {
+                id: record.id,
+                chatId: message.to.chat_room_id.toHexString(),
+                sentAt: message.sent_datetime.toISOString(),
+                day: record.day,
+                message: record.message,
+              },
+            ]
+          : [];
+      }),
       total,
+      chats,
+      people: { ...chatPeople, ...messagePeople },
     };
   }
 
