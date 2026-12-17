@@ -51,6 +51,14 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `
 | GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
 | POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
 | POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt }[], total }`, newest first |
+| GET    | `/api/v1/auth/me` | The signed-in user: `{ email, allowedApps }` |
+| GET    | `/api/v1/saved-search` | The user's saved searches (newest first) then the team's shared ones; each has `id` and `mine` |
+| POST / PATCH / DELETE | `/api/v1/saved-search`, `/:id` | Create; change or delete one of the user's own (someone else's id is 404). Deleting also deletes the user's alerts and queues on it |
+| GET / POST / PATCH / DELETE | `/api/v1/alert`, `/:id` | The user's alerts; owner only |
+| GET / POST / PATCH / DELETE | `/api/v1/queue`, `/:id` | The user's queues plus the team's shared ones; only the owner changes one |
+| GET    | `/api/v1/queue/seen` | Seen marks by queue item id, `{ by, at }`; the user's own have `by: 'me'` |
+| POST   | `/api/v1/queue/seen` | Body `{ itemIds, at }`: marks items seen for the whole team (the first mark stays) |
+| DELETE | `/api/v1/queue/seen/:itemId` | Puts an item back in the queue |
 
 **Search** (`src/modules/search/`) serves the client's four searches (`complexSearch`, `generalSearch`, `combinedSearchQuery` needs `contactId`, `chatSearch` needs `chatId`). Every search starts from the allowed apps (narrowed, never widened, by `appIds`) and the `dateRange` (local days in UTC+3, both ends included). A query tree is translated to a Mongo filter with the client's semantics (`utils/search-filter.util.ts`): `content` (regex on `content`; capsules expanded from `vectavor`), `sender`, `chat`, `attachment` (`kindIs` via `attachments.file_extension`), `date`; `language` is not in the data and matches all.
 
@@ -58,6 +66,13 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/tavor`), `
 collection `capsules`, documents shaped like `CapsuleWithTerms` without `termsAmount`; read-only). No Vectavor HTTP
 service or mock: the server only has to serve the client what it needs. Don't drop the DB; the old capsule generator is
 in git history (`534b6a1`).
+
+**Saved searches, alerts and queues** (`src/modules/saved-search/`, `alert/`, `queue/`) belong to `smalltalk-alerts`,
+which does not exist yet; until it does they live in our `smalltalk` DB (`TAVOR_CONNECTION`), collections
+`saved_searches`, `alerts`, `queues`, `queue_seen`. Documents keep the client's shapes plus `ownerEmail` (from the JWT);
+`shared: true` marks the team's searches and queues every user sees. Responses swap `_id`/`ownerEmail` for `id`/`mine`,
+and request bodies are whitelisted and type-checked (`src/shared/utils/owned-document.util.ts`). The local data was
+loaded once from the client's old seed; there is still no seed script.
 
 **The bootstrap bridge is temporary.** The client is moving to per-resource endpoints loaded by stores (apps, chat
 rooms, paged messages, neighbors, read receipts, search on the server). Each phase shrinks the bridge; it is deleted
