@@ -9,6 +9,12 @@ export class MessageRead {
 
   @Prop({ type: String, required: true })
   public appUserEmail!: string;
+
+  @Prop({ type: String, default: '' })
+  public displayName!: string;
+
+  @Prop({ type: Date, required: true })
+  public readDatetime!: Date;
 }
 
 /** One read receipt per message and user. */

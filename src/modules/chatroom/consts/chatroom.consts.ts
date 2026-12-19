@@ -1,6 +1,13 @@
-/** Messages per page when `limit` is absent, and the most one page may hold. */
-export const MESSAGE_PAGE_DEFAULT_LIMIT = 50;
-export const MESSAGE_PAGE_MAX_LIMIT = 200;
+import { ChatroomSortBy, SortDirection } from '../types/chatroom.types';
 
-export const CHATROOM_NOT_FOUND = 'Chat room not found';
-export const MESSAGE_NOT_FOUND = 'Message not found in this chat room';
+/** The stored field behind each `sortBy`. */
+export const SORT_FIELDS: Record<ChatroomSortBy, string> = {
+  latestMessageDateTime: 'latest_message_datetime',
+  displayName: 'display_name',
+};
+
+/** The direction of each `sortBy` when `sortDirection` is absent: newest first, names from A. */
+export const DEFAULT_SORT_DIRECTIONS: Record<ChatroomSortBy, SortDirection> = {
+  latestMessageDateTime: 'desc',
+  displayName: 'asc',
+};

@@ -4,7 +4,7 @@ import type { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { CreateSavedSearchDto } from './dto/create-saved-search.dto';
 import { UpdateSavedSearchDto } from './dto/update-saved-search.dto';
 import { SavedSearchService } from './saved-search.service';
-import { SavedSearchDto } from './types/saved-search.types';
+import { SavedSearchDto } from './dto/saved-search.dto';
 
 /** The user's saved searches (plus the team's shared ones). Only the owner may change or delete one. */
 @Controller('saved-search')

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
@@ -6,9 +6,14 @@ import { allowedAppsFilter, isAppAllowed } from '../../shared/auth/utils/allowed
 import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { Application } from '../../shared/schemas/application.schema';
 import { Message } from '../../shared/schemas/message.schema';
+import { ApplicationDto, PinnedApplicationDto } from './dto/application.dto';
+import { MessageDto } from '../message/dto/message.dto';
+import { toObjectId, windowFilter } from '../../shared/utils/query-filter.util';
+import { toApplicationDto } from '../../shared/utils/wire-shape.util';
+import { MessageShapeService } from '../message/message-shape.service';
+import { PinnedService } from '../pinned/pinned.service';
 import { contentFilter, escapeRegex } from '../search/utils/search-filter.util';
-import { APPLICATION_SEARCH_DEFAULT_LIMIT } from './consts/application.consts';
-import { ApplicationSearchCount } from './types/application.types';
+import { ApplicationOne, ApplicationSearchCount } from './types/application.types';
 
 /** Applications and phrase search inside one of them, read from Watson. Nothing is cached. */
 @Injectable()
@@ -16,101 +21,118 @@ export class ApplicationService {
   public constructor(
     @InjectModel(Application.name, WATSON_CONNECTION) private readonly _applicationModel: Model<Application>,
     @InjectModel(Message.name, WATSON_CONNECTION) private readonly _messageModel: Model<Message>,
+    private readonly _pinnedService: PinnedService,
+    private readonly _messageShapeService: MessageShapeService,
   ) {}
 
-  /** The user's permitted applications whose name contains `search`, by name; every one when `limit` is absent. */
+  /** The user's permitted applications whose title contains `search`, by title, with their pins. */
   public async getAll(
     search: string | undefined,
-    skip: number | undefined,
-    limit: number | undefined,
+    skip: number,
+    limit: number,
     token: FullVerifiedToken,
-  ): Promise<Application[]> {
-    return this._findApplications({ ...allowedAppsFilter(token, '_id'), ...this._nameFilter(search) }, skip, limit);
+  ): Promise<PinnedApplicationDto[]> {
+    const filter = { ...allowedAppsFilter(token, '_id'), ...this._titleFilter(search) };
+    const [applications, pinnedIds] = await Promise.all([
+      this._findApplications(filter, skip, limit),
+      this._pinnedService.pinnedIds('app', token),
+    ]);
+    return applications.map((application) => ({ ...application, isPinned: pinnedIds.has(application.id) }));
   }
 
-  /** Every application whose name contains `search`, permitted or not. */
-  public async getAllNoPermissions(
-    search: string | undefined,
-    skip: number | undefined,
-    limit: number | undefined,
-  ): Promise<Application[]> {
-    return this._findApplications(this._nameFilter(search), skip, limit);
+  /** Every application whose title contains `search`, permitted or not. */
+  public async getAllNoPermissions(search: string | undefined, skip: number, limit: number): Promise<ApplicationDto[]> {
+    return this._findApplications(this._titleFilter(search), skip, limit);
   }
 
-  /** One permitted application; 404 when it does not exist or is not permitted. */
-  public async findOne(id: string, token: FullVerifiedToken): Promise<Application> {
-    const applicationId = this._allowedId(id, token);
+  public async findOne(id: string, token: FullVerifiedToken): Promise<ApplicationOne> {
+    const applicationId = toObjectId(id);
     const application = applicationId
       ? await this._applicationModel.findById(applicationId).lean<Application>().exec()
       : null;
     if (!application) {
-      throw new NotFoundException('Application not found');
+      return null;
     }
-    return application;
+    return isAppAllowed(token, application._id) ? toApplicationDto(application) : {};
   }
 
-  /** Messages of the application whose content contains the phrase, newest first; `[]` when not permitted. */
+  /** Messages in the window whose content contains the phrase, newest first; `[]` when the application is not permitted. */
   public async search(
     applicationId: string,
     phrase: string,
-    skip: number | undefined,
-    limit: number | undefined,
+    fromDatetime: Date | undefined,
+    toDatetime: Date | undefined,
+    skip: number,
+    limit: number,
     token: FullVerifiedToken,
-  ): Promise<Message[]> {
+  ): Promise<MessageDto[]> {
     const allowedId = this._allowedId(applicationId, token);
     if (!allowedId) {
       return [];
     }
-    return this._messageModel
-      .find(this._messageFilter(allowedId, phrase))
+    const messages = await this._messageModel
+      .find(this._messageFilter(allowedId, phrase, fromDatetime, toDatetime))
       .sort({ sent_datetime: -1, _id: -1 })
-      .skip(skip ?? 0)
-      .limit(limit ?? APPLICATION_SEARCH_DEFAULT_LIMIT)
+      .skip(skip)
+      .limit(limit)
       .lean<Message[]>()
       .exec();
+    return this._messageShapeService.toDtos(messages, token);
   }
 
   /** How many messages `search` matches in all; `null` when not permitted. */
   public async searchCount(
     applicationId: string,
     phrase: string,
+    fromDatetime: Date | undefined,
+    toDatetime: Date | undefined,
     token: FullVerifiedToken,
   ): Promise<ApplicationSearchCount> {
     const allowedId = this._allowedId(applicationId, token);
     if (!allowedId) {
       return null;
     }
-    return { count: await this._messageModel.countDocuments(this._messageFilter(allowedId, phrase)).exec() };
+    const filter = this._messageFilter(allowedId, phrase, fromDatetime, toDatetime);
+    return { count: await this._messageModel.countDocuments(filter).exec() };
   }
 
   private async _findApplications(
     filter: Record<string, unknown>,
-    skip: number | undefined,
-    limit: number | undefined,
-  ): Promise<Application[]> {
-    const query = this._applicationModel
+    skip: number,
+    limit: number,
+  ): Promise<ApplicationDto[]> {
+    const applications = await this._applicationModel
       .find(filter)
-      .sort({ name: 1, _id: 1 })
-      .skip(skip ?? 0);
-    return (limit === undefined ? query : query.limit(limit)).lean<Application[]>().exec();
+      .sort({ title: 1, _id: 1 })
+      .skip(skip)
+      .limit(limit)
+      .lean<Application[]>()
+      .exec();
+    return applications.map(toApplicationDto);
   }
 
-  /** Case-insensitive "name contains `search`"; matches all when `search` is empty. */
-  private _nameFilter(search: string | undefined): Record<string, unknown> {
+  /** Case-insensitive "title contains `search`"; matches all when `search` is empty. */
+  private _titleFilter(search: string | undefined): Record<string, unknown> {
     const text = search?.trim();
-    return text ? { name: { $regex: escapeRegex(text), $options: 'i' } } : {};
+    return text ? { title: { $regex: escapeRegex(text), $options: 'i' } } : {};
   }
 
   /** The id as an ObjectId when it is valid and permitted, otherwise `null`. */
   private _allowedId(id: string, token: FullVerifiedToken): Types.ObjectId | null {
-    if (!Types.ObjectId.isValid(id)) {
-      return null;
-    }
-    const applicationId = new Types.ObjectId(id);
-    return isAppAllowed(token, applicationId) ? applicationId : null;
+    const applicationId = toObjectId(id);
+    return applicationId && isAppAllowed(token, applicationId) ? applicationId : null;
   }
 
-  private _messageFilter(applicationId: Types.ObjectId, phrase: string): Record<string, unknown> {
-    return { application: applicationId, ...contentFilter(phrase.trim()) };
+  private _messageFilter(
+    applicationId: Types.ObjectId,
+    phrase: string,
+    fromDatetime: Date | undefined,
+    toDatetime: Date | undefined,
+  ): Record<string, unknown> {
+    return {
+      application: applicationId,
+      ...contentFilter(phrase.trim()),
+      ...windowFilter(fromDatetime, toDatetime),
+    };
   }
 }

@@ -3,6 +3,7 @@ import {
   avatarLetter,
   chatTimeLabel,
   describeMessage,
+  fileSizeLabel,
   localIso,
   localTime,
   relativeDay,
@@ -47,7 +48,7 @@ export function toCorpusAttachment(attachment: Attachment): CorpusAttachment {
   return {
     kind: EXTENSION_KINDS[attachment.file_extension.toLowerCase()] ?? UNKNOWN_EXTENSION_KIND,
     name: attachment.filename,
-    size: attachment.size,
+    size: fileSizeLabel(attachment.size),
     state: attachment.watson_result_filepath ? 'present' : 'requestable',
     ...(typeof duration === 'string' ? { dur: duration } : {}),
     ...(typeof pages === 'number' ? { pages } : {}),

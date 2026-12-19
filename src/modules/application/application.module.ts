@@ -3,6 +3,8 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { Application, APPLICATION_SCHEMA } from '../../shared/schemas/application.schema';
 import { Message, MESSAGE_SCHEMA } from '../../shared/schemas/message.schema';
+import { MessageModule } from '../message/message.module';
+import { PinnedModule } from '../pinned/pinned.module';
 import { ApplicationController } from './application.controller';
 import { ApplicationService } from './application.service';
 
@@ -15,6 +17,8 @@ import { ApplicationService } from './application.service';
       ],
       WATSON_CONNECTION,
     ),
+    MessageModule,
+    PinnedModule,
   ],
   controllers: [ApplicationController],
   providers: [ApplicationService],

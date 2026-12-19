@@ -5,7 +5,8 @@ import { CreateQueueDto } from './dto/create-queue.dto';
 import { MarkSeenDto } from './dto/mark-seen.dto';
 import { UpdateQueueDto } from './dto/update-queue.dto';
 import { QueueService } from './queue.service';
-import { QueueDto, QueueSeenMap } from './types/queue.types';
+import { QueueDto } from './dto/queue.dto';
+import { QueueSeenMap } from './types/queue.types';
 
 /** Queues on saved searches, and which queue items the team has seen. */
 @Controller('queue')

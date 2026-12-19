@@ -50,15 +50,12 @@ export type CorpusChat = {
   gallery: GalleryItem[];
 };
 
-export type AppSource = { id: string; name: string; letter: string; color: string; chats: number };
-
 export type Person = {
   id: string;
   name: string;
   baseName: string;
   /** the user's id on the source platform, shown next to the name */
   original_id: string;
-  phone: string;
   letter: string;
   color: string;
   subject?: true;

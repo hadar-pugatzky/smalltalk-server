@@ -1,18 +1,26 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { decodeFullVerifiedToken } from './utils/jwt-decode.util';
 import { AuthenticatedRequest, FullVerifiedToken } from './types/auth.types';
 import {
-  BEARER_PREFIX,
   DEFAULT_DEV_USER_EMAIL,
   DEV_ALL_APPS,
   DEV_USER_FIRST_NAME,
   DEV_USER_LAST_NAME,
+  DEV_USER_TYPE,
   PRODUCTION_NODE_ENV,
   INVALID_TOKEN_MESSAGE,
   MISSING_TOKEN_MESSAGE,
+  TOKEN_HEADERS,
+  UNRESOLVED_SCOPE_MESSAGE,
 } from './consts/auth.consts';
 import { WATSON_CONNECTION } from '../consts/connections.consts';
 import { Application } from '../schemas/application.schema';
@@ -32,13 +40,16 @@ export class AuthGuard implements CanActivate {
 
   public async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
-    const header = request.headers.authorization;
-    if (header?.startsWith(BEARER_PREFIX)) {
-      const token = decodeFullVerifiedToken(header.slice(BEARER_PREFIX.length));
+    const header = TOKEN_HEADERS.map((name) => request.header(name)).find(Boolean);
+    if (header) {
+      const token = decodeFullVerifiedToken(header);
       if (!token) {
         throw new UnauthorizedException(INVALID_TOKEN_MESSAGE);
       }
-      request.token = token;
+      if (!token.allowedApps) {
+        throw new UnprocessableEntityException(UNRESOLVED_SCOPE_MESSAGE);
+      }
+      request.token = { ...token, allowedApps: token.allowedApps };
       return true;
     }
     if (this._config.get<string>('NODE_ENV') === PRODUCTION_NODE_ENV) {
@@ -61,6 +72,7 @@ export class AuthGuard implements CanActivate {
       lastName: DEV_USER_LAST_NAME,
       displayName: fullName,
       uniqueId: username,
+      userType: DEV_USER_TYPE,
       allowedApps: await this._devAllowedApps(),
     };
   }

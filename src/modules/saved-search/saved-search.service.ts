@@ -10,7 +10,7 @@ import { StoredDocument } from '../../shared/types/owned-document.types';
 import { createOwn, removeOwn, toOwnedDto, updateOwn, visibleFilter } from '../../shared/utils/owned-document.util';
 import { CreateSavedSearchDto } from './dto/create-saved-search.dto';
 import { UpdateSavedSearchDto } from './dto/update-saved-search.dto';
-import { SavedSearchDto } from './types/saved-search.types';
+import { SavedSearchDto } from './dto/saved-search.dto';
 
 /** Saved searches in our `smalltalk` database: the user's own plus the team's shared ones. */
 @Injectable()

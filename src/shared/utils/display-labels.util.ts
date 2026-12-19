@@ -16,6 +16,7 @@ import {
   WEEKDAY_PREFIX,
   YESTERDAY_LABEL,
 } from '../consts/display.consts';
+import { BYTES_PER_UNIT, FILE_SIZE_UNITS } from '../consts/file-size.consts';
 import { DISPLAY_UTC_OFFSET_HOURS, MILLISECONDS_PER_DAY, MILLISECONDS_PER_HOUR } from '../consts/time.consts';
 
 /** `date` moved to the display time zone, so its UTC fields read as local time. */
@@ -95,4 +96,11 @@ export function avatarLetter(name: string): string {
 /** `⁨<name>⁩ (⁦<handle>⁩)`, the person name format the client shows. */
 export function personDisplayName(name: string, handle: string): string {
   return `${FIRST_STRONG_ISOLATE}${name}${POP_DIRECTIONAL_ISOLATE} (${LEFT_TO_RIGHT_ISOLATE}${handle}${POP_DIRECTIONAL_ISOLATE})`;
+}
+
+/** `2.4 MB`: the largest unit that gives at least 1, with one decimal when it is not whole. */
+export function fileSizeLabel(bytes: number): string {
+  const exponent = bytes > 0 ? Math.floor(Math.log(bytes) / Math.log(BYTES_PER_UNIT)) : 0;
+  const unitIndex = Math.min(Math.max(exponent, 0), FILE_SIZE_UNITS.length - 1);
+  return `${Number((bytes / BYTES_PER_UNIT ** unitIndex).toFixed(1))} ${FILE_SIZE_UNITS[unitIndex]}`;
 }

@@ -4,7 +4,7 @@ import type { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { AlertService } from './alert.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
-import { AlertDto } from './types/alert.types';
+import { AlertDto } from './dto/alert.dto';
 
 /** The user's alerts on saved searches. Someone else's alert is a 404. */
 @Controller('alert')

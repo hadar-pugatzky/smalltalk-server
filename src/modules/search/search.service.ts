@@ -8,7 +8,7 @@ import { Attachment } from '../../shared/schemas/attachment.schema';
 import { Capsule } from '../../shared/schemas/capsule.schema';
 import { ChatRoom } from '../../shared/schemas/chat-room.schema';
 import { Message } from '../../shared/schemas/message.schema';
-import { ChatroomService } from '../chatroom/chatroom.service';
+import { ChatRecordService } from '../chatroom/chat-record.service';
 import { SEARCH_DEFAULT_LIMIT, SEARCH_MAX_LIMIT } from './consts/search.consts';
 import { MessageFilter, SearchRequest, SearchResult } from './types/search.types';
 import {
@@ -35,7 +35,7 @@ export class SearchService {
     @InjectModel(ChatRoom.name, WATSON_CONNECTION) private readonly _chatrooms: Model<ChatRoom>,
     @InjectModel(Attachment.name, WATSON_CONNECTION) private readonly _attachments: Model<Attachment>,
     @InjectModel(Capsule.name, VECTAVOR_CONNECTION) private readonly _capsules: Model<Capsule>,
-    private readonly _chatroomService: ChatroomService,
+    private readonly _chatRecordService: ChatRecordService,
   ) {}
 
   public async search(token: FullVerifiedToken, request: SearchRequest): Promise<SearchResult> {
@@ -47,8 +47,8 @@ export class SearchService {
       this._messages.countDocuments(filter).exec(),
     ]);
     const [{ records, people: messagePeople }, { chats, people: chatPeople }] = await Promise.all([
-      this._chatroomService.messageRecords(messages, token),
-      this._chatroomService.summariesByIds(
+      this._chatRecordService.messageRecords(messages, token),
+      this._chatRecordService.summariesByIds(
         messages.map((message) => message.to.chat_room_id.toHexString()),
         token,
       ),

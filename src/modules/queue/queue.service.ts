@@ -10,7 +10,8 @@ import { createOwn, removeOwn, toOwnedDto, updateOwn, visibleFilter } from '../.
 import { SEEN_BY_ME } from './consts/queue.consts';
 import { CreateQueueDto } from './dto/create-queue.dto';
 import { UpdateQueueDto } from './dto/update-queue.dto';
-import { QueueDto, QueueSeenMap } from './types/queue.types';
+import { QueueDto } from './dto/queue.dto';
+import { QueueSeenMap } from './types/queue.types';
 
 /** Queues (the user's own plus the team's shared ones) and the team's seen marks, in our `smalltalk` database. */
 @Injectable()

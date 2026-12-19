@@ -4,7 +4,9 @@ import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { Attachment, ATTACHMENT_SCHEMA } from '../../shared/schemas/attachment.schema';
 import { ChatRoom, CHAT_ROOM_SCHEMA } from '../../shared/schemas/chat-room.schema';
 import { Message, MESSAGE_SCHEMA } from '../../shared/schemas/message.schema';
-import { UserModule } from '../user/user.module';
+import { User, USER_SCHEMA } from '../../shared/schemas/user.schema';
+import { MessageModule } from '../message/message.module';
+import { ChatRecordService } from './chat-record.service';
 import { ChatroomController } from './chatroom.controller';
 import { ChatroomService } from './chatroom.service';
 
@@ -15,13 +17,14 @@ import { ChatroomService } from './chatroom.service';
         { name: ChatRoom.name, schema: CHAT_ROOM_SCHEMA },
         { name: Message.name, schema: MESSAGE_SCHEMA },
         { name: Attachment.name, schema: ATTACHMENT_SCHEMA },
+        { name: User.name, schema: USER_SCHEMA },
       ],
       WATSON_CONNECTION,
     ),
-    UserModule,
+    MessageModule,
   ],
   controllers: [ChatroomController],
-  providers: [ChatroomService],
-  exports: [ChatroomService],
+  providers: [ChatroomService, ChatRecordService],
+  exports: [ChatRecordService],
 })
 export class ChatroomModule {}

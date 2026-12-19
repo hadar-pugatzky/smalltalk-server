@@ -8,7 +8,7 @@ import { StoredDocument } from '../../shared/types/owned-document.types';
 import { createOwn, removeOwn, toOwnedDto, updateOwn } from '../../shared/utils/owned-document.util';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
-import { AlertDto } from './types/alert.types';
+import { AlertDto } from './dto/alert.dto';
 
 /** The user's alerts, in our `smalltalk` database. Owner only. */
 @Injectable()

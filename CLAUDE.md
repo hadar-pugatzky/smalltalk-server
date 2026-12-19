@@ -27,9 +27,10 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`
 ## Production architecture (what this server mirrors)
 - **Watson** (an external collector) keeps ingesting chats from the apps into its MongoDB: `messages`, `chatrooms`,
   `attachments`, `users`, `applications`. This server **only reads** it (services only ever `find` on watson models).
-  The `messages`, `chatrooms` and `attachments` schemas are the real shapes; `users` and `applications` are guesses.
-- **smalltalk** (connection `TAVOR_CONNECTION`) is our own DB. The only real data we write is read receipts (`MessageRead` → `messagereads`,
-  `{ messageId, appUserEmail }`, upserted by `POST message/update-reads`, not built yet). That is all we write there; its other collections are leftover mock seed data the server does not read.
+  The `messages`, `chatrooms` and `attachments` schemas are the real shapes; `users` (one application each) and `applications` (`title`,
+  `operations`) are inferred from the API reference.
+- **smalltalk** (connection `TAVOR_CONNECTION`) is our own DB: read receipts (`messagereads`, `{ messageId, appUserEmail,
+  displayName, readDatetime }`), `pins`, `nicknames`, `preferences`, `versions_seen`, and the collections below that wait for `smalltalk-alerts`.
 - **Other services own the rest** (not our DBs, not this server): `smalltalk-alerts` (notifications, saved searches,
   queues, alerts), a translation service (translators), `vectavor` (capsules). Time zones are a client constant, "today"
   is the real date, the default date range is a client default.
@@ -38,27 +39,35 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`
 - **Auth:** the gateway verifies the JWT and the API key; `AuthGuard` (global, `src/shared/auth/`) only decodes the
   token into a `FullVerifiedToken` (`username`, `fullName`, `email`, `groups`, `firstName`, `lastName`, `displayName`,
   `uniqueId`, `allowedApps`; claim names in `auth.consts.ts`), and handlers take it with
-  `@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken`. `email` and `allowedApps` are required (401 without
-  them). Outside production a request without a token gets the dev user's token.
+  `@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken`. The token comes in the `token` (or `rsa-token`) header; an invalid one is
+  a 401, one without `allowedApps` a 422. Outside production a request without a token gets the dev user's token.
 - **Access rule:** a user never sees a chatroom (or its messages/attachments) whose `application` is not in
   `allowedApps`. Every read-only query starts from `allowedAppsFilter(user)`; attachments have no `application`, so
-  they are reached through allowed chatrooms. A room the user may not see is a 404, never a 403.
+  they are reached through allowed chatrooms. A room the user may not see is `null` or `[]`, never a 403.
 - Watson writes all the time: **nothing is cached**.
 
 ## Endpoints (global prefix `/api/v1`)
+**The contract is `docs/inner-api-reference.md`** (the inner server's printed reference, transcribed): paths, parameters
+and field names are copied exactly, typos included (`edited_datatime`). The server returns documents as stored (plus `id`);
+the client builds its display shapes. Out-of-scope or missing data is `[]` / `null` / `{}` with 200, not 404. Lists take
+`skip` (0) and `limit` (100). Built so far: `/application`, `/chatroom`, `/user`, `/message`, `/attachment`,
+`/attachment-actions`, `/s3`, `/nickname`, `/pinned-app`, `/pinned-contact`, `/preferences`, `/whats-new`.
+Still the client's own shapes, to be replaced: `/search` (by `/complex-search`), `/saved-search` + `/queue` (by `/queues`),
+`/alert` (by `/alert-rule` + `/alert`). Deliberate differences: `GET /s3/attachment` needs a token; API
+keys, `/permissions` and impersonation are not built; translation returns the text unchanged.
+
 | Method | Path                  | Returns                                                                  |
 | ------ | --------------------- | ------------------------------------------------------------------------ |
-| GET    | `/api/v1/bootstrap`   | The corpus (`CorpusDto`) the client loads at startup, limited to the user's allowed apps. **Temporary bridge** |
-| GET    | `/api/v1/application?search=&skip=&limit=` | The user's permitted applications (`Application[]`, by name; `search` = name contains) |
+| GET    | `/api/v1/application?search=&skip=&limit=` | The user's permitted applications, by title, with `isPinned` (`search` = title contains) |
 | GET    | `/api/v1/application/all?search=&skip=&limit=` | Every application, not scoped to the user        |
 | GET    | `/api/v1/application/search?applicationId=&phrase=&skip=&limit=` | Watson `Message[]` of one app whose content contains `phrase` (case-insensitive), newest first; `[]` when not permitted |
 | GET    | `/api/v1/application/search/count?applicationId=&phrase=` | `{ count }` of the above; `null` when not permitted |
-| GET    | `/api/v1/application/:id` | One permitted application; 404 when missing or not permitted       |
+| GET    | `/api/v1/application/:id` | One application; `{}` when not permitted, `null` when missing |
 | GET    | `/api/v1/capsule?searchQuery=&skip=&limit=` | `BaseCapsule[]` (no terms, `termsAmount`; name-prefix matches first)|
 | GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
 | POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
 | POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt, day: { date, iso }, message }[], total, chats: Record<id, ChatSummary>, people }`, newest first; hits in rooms the user can't see are dropped |
-| GET    | `/api/v1/auth/me` | The request's decoded `FullVerifiedToken` |
+| GET    | `/api/v1/auth/me` | `{ email, username, userType }` |
 | GET    | `/api/v1/saved-search` | The user's saved searches (newest first) then the team's shared ones; each has `id` and `mine` |
 | POST / PATCH / DELETE | `/api/v1/saved-search`, `/:id` | Create; change or delete one of the user's own (someone else's id is 404). Deleting also deletes the user's alerts and queues on it |
 | GET / POST / PATCH / DELETE | `/api/v1/alert`, `/:id` | The user's alerts; owner only |
@@ -66,13 +75,15 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`
 | GET    | `/api/v1/queue/seen` | Seen marks by queue item id, `{ by, at }`; the user's own have `by: 'me'` |
 | POST   | `/api/v1/queue/seen` | Body `{ itemIds, at }`: marks items seen for the whole team (the first mark stays) |
 | DELETE | `/api/v1/queue/seen/:itemId` | Puts an item back in the queue |
-| GET    | `/api/v1/user?appIds=&from=&to=` | The users column: members of allowed chatrooms with messages in the range (`UserEntry[]`, newest activity first). `appIds` comma-separated narrows the allowed apps; dates `YYYY-MM-DD` |
-| POST   | `/api/v1/user/bulk` | Body `{ ids }` (max 500) → `Record<id, Person>`; names from `users`, else the sender name on their newest allowed message |
-| GET    | `/api/v1/chatroom?userId=&appIds=&from=&to=` | `{ chats: ChatSummary[], people }`: allowed rooms with messages in the range (all of `userId`'s when given), newest first; no `days` / `gallery` |
-| GET    | `/api/v1/chatroom/count-by-app` | `Record<applicationId, number>`: visible chats per allowed application |
-| GET    | `/api/v1/chatroom/:id?userId=` | `{ chat, people }`; 404 when missing or not allowed |
-| GET    | `/api/v1/chatroom/:id/messages?ownerId=&before=&after=&around=&limit=` | `{ days, people, hasOlder, hasNewer }`: a page of messages (default the newest 50, max 200); `before` / `after` / `around` are message ids; `ownerId` sets `dir` |
-| GET    | `/api/v1/chatroom/:id/gallery` | The room's media items |
+| GET    | `/api/v1/user?applicationId=&search=&skip=&limit=` | Users of one application, pinned first, with `nickname` and `isPinned` |
+| GET    | `/api/v1/user/:id` | One user or `null` |
+| POST   | `/api/v1/user/ids` | Body `{ ids }` → users with `nickname`; ids out of scope are left out |
+| GET    | `/api/v1/chatroom?userIds=&search=&fromDatetime=&toDatetime=&sortBy=&sortDirection=&skip=&limit=` | Chatrooms; `userIds` is a JSON array (any of them), dates keep rooms with a message in the window |
+| GET    | `/api/v1/chatroom/search?chatRoomId=&phrase=` | `{ count, data: Message[] }` |
+| GET    | `/api/v1/chatroom/combined-search`, `/combined-search/byUser` | Rooms, users and messages matching a text; one user's messages |
+| GET    | `/api/v1/chatroom/:id` | One chatroom or `null` |
+| GET    | `/api/v1/attachment/:id/all-media`, `/media`, `/documents`, `/media-count` | A chatroom's files, newest first (`limit` 0 = all) |
+| GET / POST | `/api/v1/message`, `/message/*` | Messages, neighbors, last message, read receipts, translation (see the reference) |
 
 **Search** (`src/modules/search/`) serves the client's four searches (`complexSearch`, `generalSearch`, `combinedSearchQuery` needs `contactId`, `chatSearch` needs `chatId`). Every search starts from the allowed apps (narrowed, never widened, by `appIds`) and the `dateRange` (local days in UTC+3, both ends included). A query tree is translated to a Mongo filter with the client's semantics (`utils/search-filter.util.ts`): `content` (regex on `content`; capsules expanded from `vectavor`), `sender`, `chat`, `attachment` (`kindIs` via `attachments.file_extension`), `date`; `language` is not in the data and matches all.
 
@@ -88,13 +99,8 @@ which does not exist yet; until it does they live in our `smalltalk` DB (`TAVOR_
 and request bodies are whitelisted and type-checked (`src/shared/utils/owned-document.util.ts`). The local data was
 loaded once from the client's old seed; there is still no seed script.
 
-**The bootstrap bridge is temporary.** The client is moving to per-resource endpoints loaded by stores (apps, chat
-rooms, paged messages, neighbors, read receipts, search on the server). Each phase shrinks the bridge; it is deleted
-at the end, with nothing left of it. Do not add features to it. `src/modules/corpus/utils/` rebuilds the old client
-shape from Watson documents (days, `HH:MM` and relative day labels in UTC+3, previews, avatar colors). Its `subjects`
-are the users column (every member of a visible chatroom); chats have `owner: null` (a chat belongs to every member),
-so own-message sides (`dir: 'out'`) wait for the per-user messages endpoint. Notifications, translators and zones are
-empty; `today` is the real date.
+**No startup payload.** The client loads each resource when a view needs it (apps, chat rooms, paged messages, neighbors,
+files, search). Don't add an endpoint that returns everything at once.
 
 ## Data (no seed)
 There is no seed script and no mock data in the code. The local `watson` and `smalltalk` databases are the only copy of
@@ -111,7 +117,7 @@ repository layer):
 - watson: schema classes in `src/shared/schemas/` (`@Schema`/`@Prop`, every `@Prop` with an explicit `type`); inject with `@InjectModel(Message.name, WATSON_CONNECTION)` and
   query with `.find(...).lean<Message[]>().exec()`. Never write it.
 - vectavor: `Capsule` (schema in `src/shared/schemas/`, registered in `CapsuleModule`), read-only.
-- smalltalk (`TAVOR_CONNECTION`): `MessageRead` (schema class, registered in `MessageModule`), the only collection the server uses.
+- smalltalk (`TAVOR_CONNECTION`): `MessageRead`, `Pin`, `Nickname`, `Preferences`, `VersionSeen` and the saved search / alert / queue schemas, each registered in its own module.
 
 ## Conventions
 - **Strict TypeScript**: no `any`, explicit types
@@ -127,6 +133,8 @@ repository layer):
   `definedFields` before writing, unsent fields are `undefined` on the instance). The handler takes its inputs
   (`@Param`, `@Query() query: XDto`, `@Body() body: XDto`) then `@GetFullVerifiedTokenWithApiKey() token`, and calls
   the service with the values first and `token` last.
+- **Response DTOs** live in their own feature too: `src/modules/<feature>/dto/<feature>.dto.ts` (`type`s, e.g. `MessageDto` and
+  `FullMessageDto` in `message.dto.ts`). Never one shared file for all features.
 - **File names**: lowercase kebab-case, `name.kind.ts`
 
 ## Prettier

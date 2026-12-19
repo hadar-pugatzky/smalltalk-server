@@ -1,152 +1,87 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
-import { allowedAppsFilter } from '../../shared/auth/utils/allowed-apps.util';
+import { allowedAppsFilter, isAppAllowed } from '../../shared/auth/utils/allowed-apps.util';
 import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
-import { ChatRoom } from '../../shared/schemas/chat-room.schema';
-import { Message } from '../../shared/schemas/message.schema';
 import { User } from '../../shared/schemas/user.schema';
-import { localIso, localTime } from '../../shared/utils/display-labels.util';
-import { dateRangeFilter } from '../search/utils/search-filter.util';
-import { Person, RoomActivity, UserEntry } from './types/user.types';
-import { appScopeFilter, toPerson, uniqueObjectIds } from './utils/person.util';
+import { toObjectId } from '../../shared/utils/query-filter.util';
+import { toUserDto } from '../../shared/utils/wire-shape.util';
+import { NicknameService } from '../nickname/nickname.service';
+import { PinnedService } from '../pinned/pinned.service';
+import { escapeRegex, toObjectIds } from '../search/utils/search-filter.util';
+import { ListedUserDto, PinnableUserDto, UserDto } from './dto/user.dto';
 
-type SenderRecord = { _id: Types.ObjectId; display_name: string; original_id: string };
-
-/** The users column and people lookups, read from Watson. Every query starts from the user's allowed apps. */
+/** Users of the applications, read from Watson, with the team's nicknames and the caller's pins. */
 @Injectable()
 export class UserService {
   public constructor(
     @InjectModel(User.name, WATSON_CONNECTION) private readonly _userModel: Model<User>,
-    @InjectModel(ChatRoom.name, WATSON_CONNECTION) private readonly _chatRoomModel: Model<ChatRoom>,
-    @InjectModel(Message.name, WATSON_CONNECTION) private readonly _messageModel: Model<Message>,
+    private readonly _nicknameService: NicknameService,
+    private readonly _pinnedService: PinnedService,
   ) {}
 
-  /**
-   * Every member of a visible chat that has a message in the range, newest activity first, with the chats that make
-   * them count.
-   */
+  /** Pinned users first, then by name; `[]` when the application is not permitted. */
   public async getAll(
-    appIds: string[] | undefined,
-    from: string | undefined,
-    to: string | undefined,
+    applicationId: string,
+    search: string | undefined,
+    skip: number,
+    limit: number,
     token: FullVerifiedToken,
-  ): Promise<UserEntry[]> {
-    const rooms = await this._chatRoomModel
-      .find(appScopeFilter(appIds, token), { _id: 1, application: 1, all_users: 1 })
-      .lean<ChatRoom[]>()
-      .exec();
-    const activity = await this.roomActivity(
-      rooms.map((room) => room._id),
-      from,
-      to,
-      token,
-    );
-    const activeRooms = rooms.filter((room) => activity.has(room._id.toHexString()));
-    const memberIds = [...new Set(activeRooms.flatMap((room) => (room.all_users ?? []).map((id) => id.toHexString())))];
-    const people = await this.getPeople(memberIds, token);
-    return memberIds
-      .flatMap((memberId) => {
-        const person = people[memberId];
-        if (!person) {
-          return [];
-        }
-        const memberRooms = activeRooms.filter((room) =>
-          (room.all_users ?? []).some((id) => id.toHexString() === memberId),
-        );
-        const roomActivity = memberRooms.map((room) => activity.get(room._id.toHexString())!);
-        const latest = roomActivity.reduce<Date | null>(
-          (newest, entry) => (!newest || entry.latest > newest ? entry.latest : newest),
-          null,
-        );
-        const entry: UserEntry = {
-          ...person,
-          subject: true,
-          chatIds: memberRooms.map((room) => room._id.toHexString()),
-          nChats: memberRooms.length,
-          nMsgs: roomActivity.reduce((sum, entry) => sum + entry.count, 0),
-          appIds: [...new Set(memberRooms.map((room) => room.application.toHexString()))],
-          unread: 0,
-          lastIso: latest ? localIso(latest) : null,
-          lastTime: latest ? localTime(latest) : null,
-        };
-        return [{ entry, latest: latest?.getTime() ?? 0 }];
-      })
-      .sort((first, second) => second.latest - first.latest)
-      .map(({ entry }) => entry);
-  }
-
-  /**
-   * The people with these ids: named from `users`, or else from the newest visible message they sent
-   * (`from.display_name`). Ids the user may not see (no visible message, not in `users`) are left out.
-   */
-  public async getPeople(ids: string[], token: FullVerifiedToken): Promise<Record<string, Person>> {
-    const objectIds = uniqueObjectIds(ids);
-    if (!objectIds.length) {
-      return {};
+  ): Promise<PinnableUserDto[]> {
+    const application = toObjectId(applicationId);
+    if (!application || !isAppAllowed(token, application)) {
+      return [];
     }
-    const [users, senders] = await Promise.all([
-      this._userModel
-        .find({ _id: { $in: objectIds } })
-        .lean<User[]>()
-        .exec(),
-      this._messageModel
-        .aggregate<SenderRecord>([
-          { $match: { 'from.user_id': { $in: objectIds }, ...allowedAppsFilter(token) } },
-          { $sort: { sent_datetime: -1 } },
-          {
-            $group: {
-              _id: '$from.user_id',
-              display_name: { $first: '$from.display_name' },
-              original_id: { $first: '$from.original_id' },
-            },
-          },
-        ])
-        .exec(),
+    const text = search?.trim();
+    const pattern = { $regex: escapeRegex(text ?? ''), $options: 'i' };
+    const [pinnedIds, nicknamedIds] = await Promise.all([
+      this._pinnedService.pinnedIds('contact', token),
+      text ? this._nicknameService.contactIdsMatching(text) : [],
     ]);
-    const fromSenders = Object.fromEntries(
-      senders.map((sender) => {
-        const id = sender._id.toHexString();
-        return [id, toPerson(id, sender.display_name, sender.original_id, '')];
-      }),
-    );
-    const fromUsers = Object.fromEntries(
-      users.map((user) => {
-        const id = user._id.toHexString();
-        return [id, toPerson(id, user.display_name, user.original_id, user.phone_number)];
-      }),
-    );
-    return { ...fromSenders, ...fromUsers };
-  }
-
-  /** Message count and newest message per room, in the range, for the rooms that have any. */
-  public async roomActivity(
-    roomIds: Types.ObjectId[],
-    from: string | undefined,
-    to: string | undefined,
-    token: FullVerifiedToken,
-  ): Promise<Map<string, RoomActivity>> {
-    if (!roomIds.length) {
-      return new Map();
-    }
-    const groups = await this._messageModel
-      .aggregate<{ _id: Types.ObjectId; count: number; latest: Date }>([
+    const users = await this._userModel
+      .aggregate<User & { isPinned: boolean }>([
         {
           $match: {
-            'to.chat_room_id': { $in: roomIds },
-            ...allowedAppsFilter(token),
-            ...dateRangeFilter({ from: from ?? null, to: to ?? null }),
+            application,
+            ...(text
+              ? { $or: [{ display_name: pattern }, { username: pattern }, { _id: { $in: nicknamedIds } }] }
+              : {}),
           },
         },
-        { $group: { _id: '$to.chat_room_id', count: { $sum: 1 }, latest: { $max: '$sent_datetime' } } },
+        { $addFields: { isPinned: { $in: ['$_id', toObjectIds([...pinnedIds])] } } },
+        { $sort: { isPinned: -1, display_name: 1, _id: 1 } },
+        { $skip: skip },
+        { $limit: limit },
       ])
       .exec();
-    return new Map(
-      groups.map((group) => [
-        group._id.toHexString(),
-        { roomId: group._id.toHexString(), count: group.count, latest: group.latest },
-      ]),
-    );
+    const listed = await this._withNicknames(users);
+    return listed.map((user, index) => ({ ...user, isPinned: users[index].isPinned }));
+  }
+
+  /** `null` when the user is missing or outside the caller's scope. */
+  public async getOne(id: string, token: FullVerifiedToken): Promise<UserDto | null> {
+    const [user] = await this._visibleUsers([id], token);
+    return user ? toUserDto(user) : null;
+  }
+
+  /** In the order asked for; ids outside the caller's scope are left out. */
+  public async getByIds(ids: string[], token: FullVerifiedToken): Promise<ListedUserDto[]> {
+    const users = await this._visibleUsers(ids, token);
+    const userById = new Map(users.map((user) => [user._id.toHexString(), user]));
+    const uniqueIds = [...new Set(ids.map((id) => id.toLowerCase()))];
+    return this._withNicknames(uniqueIds.flatMap((id) => userById.get(id) ?? []));
+  }
+
+  private async _visibleUsers(ids: string[], token: FullVerifiedToken): Promise<User[]> {
+    return this._userModel
+      .find({ _id: { $in: toObjectIds(ids) }, ...allowedAppsFilter(token) })
+      .lean<User[]>()
+      .exec();
+  }
+
+  private async _withNicknames(users: User[]): Promise<ListedUserDto[]> {
+    const nicknames = await this._nicknameService.latestByContact(users.map((user) => user._id));
+    return users.map((user) => ({ ...toUserDto(user), nickname: nicknames.get(user._id.toHexString()) ?? '' }));
   }
 }

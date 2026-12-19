@@ -1,9 +1,29 @@
-import { IsMongoId, IsOptional } from 'class-validator';
-import { ScopeDto } from '../../user/dto/scope.dto';
+import { Transform } from 'class-transformer';
+import { IsArray, IsIn, IsMongoId, IsOptional, IsString } from 'class-validator';
+import { WindowPagingDto } from '../../../shared/dto/window-paging.dto';
+import { parseJsonArray } from '../../../shared/utils/json-array.util';
+import type { ChatroomSortBy, SortDirection } from '../types/chatroom.types';
 
-/** `GET chatroom`: the visible chats in the scope; with `userId`, only that user's, with their own messages "out". */
-export class GetChatroomsDto extends ScopeDto {
+/**
+ * `GET chatroom` and `GET chatroom/combined-search`: `userIds` (a JSON array) = rooms with any of these users, `search`
+ * = name match, dates = rooms with a message in the window.
+ */
+export class GetChatroomsDto extends WindowPagingDto {
   @IsOptional()
-  @IsMongoId()
-  public userId?: string;
+  @Transform(({ value }: { value: unknown }) => parseJsonArray(value))
+  @IsArray()
+  @IsMongoId({ each: true })
+  public userIds?: string[];
+
+  @IsOptional()
+  @IsString()
+  public search?: string;
+
+  @IsOptional()
+  @IsIn(['latestMessageDateTime', 'displayName'])
+  public sortBy: ChatroomSortBy = 'latestMessageDateTime';
+
+  @IsOptional()
+  @IsIn(['asc', 'desc'])
+  public sortDirection?: SortDirection;
 }

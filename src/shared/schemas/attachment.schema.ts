@@ -30,8 +30,9 @@ export class Attachment {
   @Prop({ type: String })
   public file_extension!: string;
 
-  @Prop({ type: String })
-  public size!: string;
+  /** bytes */
+  @Prop({ type: Number })
+  public size!: number;
 
   @Prop({ type: String })
   public md5!: string;

@@ -1,4 +1,4 @@
-import { FullVerifiedToken } from '../types/auth.types';
+import { DecodedToken } from '../types/auth.types';
 import { JWT_CLAIMS } from '../consts/auth.consts';
 
 const JWT_PART_COUNT = 3;
@@ -14,10 +14,10 @@ function stringClaim(claims: Record<string, unknown>, name: string): string {
 
 /**
  * Reads the token's claims **without verifying its signature**: the gateway verifies every token (and the API key)
- * before the request reaches this server. `email` and `allowedApps` are required (`null` without them, or when the
- * token is malformed); a missing name claim is `''`, missing `groups` is `[]`.
+ * before the request reaches this server. `email` is required (`null` without it, or when the token is
+ * malformed); `allowedApps` is `null` when the token has none, so the guard can answer 422; a missing name claim is `''`, missing `groups` is `[]`.
  */
-export function decodeFullVerifiedToken(token: string): FullVerifiedToken | null {
+export function decodeFullVerifiedToken(token: string): DecodedToken | null {
   const parts = token.split('.');
   if (parts.length !== JWT_PART_COUNT) {
     return null;
@@ -27,7 +27,7 @@ export function decodeFullVerifiedToken(token: string): FullVerifiedToken | null
     const email = claims[JWT_CLAIMS.email];
     const allowedApps = claims[JWT_CLAIMS.allowedApps];
     const groups = claims[JWT_CLAIMS.groups];
-    if (typeof email !== 'string' || !isStringArray(allowedApps)) {
+    if (typeof email !== 'string') {
       return null;
     }
     return {
@@ -39,7 +39,8 @@ export function decodeFullVerifiedToken(token: string): FullVerifiedToken | null
       lastName: stringClaim(claims, JWT_CLAIMS.lastName),
       displayName: stringClaim(claims, JWT_CLAIMS.displayName),
       uniqueId: stringClaim(claims, JWT_CLAIMS.uniqueId),
-      allowedApps,
+      userType: stringClaim(claims, JWT_CLAIMS.userType),
+      allowedApps: isStringArray(allowedApps) ? allowedApps : null,
     };
   } catch {
     return null;

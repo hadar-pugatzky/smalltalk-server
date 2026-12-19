@@ -1,4 +1,4 @@
-import { ChatSummaries, MessageRecord } from '../../chatroom/types/chatroom.types';
+import { ChatSummaries, MessageRecord } from '../../chatroom/types/chat-record.types';
 
 /**
  * The four searches the client runs. They share one endpoint and differ in scope:
