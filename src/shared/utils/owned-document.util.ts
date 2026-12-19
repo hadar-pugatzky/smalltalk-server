@@ -21,11 +21,6 @@ export function ownFilter(id: string, token: FullVerifiedToken): { _id: Types.Ob
   return { _id: new Types.ObjectId(id), ownerEmail: token.email };
 }
 
-/** The user's documents plus everyone's shared ones. */
-export function visibleFilter(token: FullVerifiedToken): Record<string, unknown> {
-  return { $or: [{ ownerEmail: token.email }, { shared: true }] };
-}
-
 /**
  * The fields of a body DTO that the request sent. A DTO instance has every declared field (unsent ones are
  * `undefined`); writing those would clear stored values.

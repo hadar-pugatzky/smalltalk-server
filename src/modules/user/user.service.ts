@@ -5,11 +5,10 @@ import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { allowedAppsFilter, isAppAllowed } from '../../shared/auth/utils/allowed-apps.util';
 import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { User } from '../../shared/schemas/user.schema';
-import { toObjectId } from '../../shared/utils/query-filter.util';
+import { escapeRegex, toObjectId, toObjectIds } from '../../shared/utils/query-filter.util';
 import { toUserDto } from '../../shared/utils/wire-shape.util';
 import { NicknameService } from '../nickname/nickname.service';
 import { PinnedService } from '../pinned/pinned.service';
-import { escapeRegex, toObjectIds } from '../search/utils/search-filter.util';
 import { ListedUserDto, PinnableUserDto, UserDto } from './dto/user.dto';
 
 /** Users of the applications, read from Watson, with the team's nicknames and the caller's pins. */

@@ -7,8 +7,7 @@ import { TAVOR_CONNECTION, WATSON_CONNECTION } from '../../shared/consts/connect
 import { Nickname } from '../../shared/schemas/nickname.schema';
 import { User } from '../../shared/schemas/user.schema';
 import { StoredDocument } from '../../shared/types/owned-document.types';
-import { toObjectId } from '../../shared/utils/query-filter.util';
-import { escapeRegex } from '../search/utils/search-filter.util';
+import { escapeRegex, toObjectId } from '../../shared/utils/query-filter.util';
 import { CONTACT_NOT_FOUND, NICKNAME_NOT_FOUND } from './consts/nickname.consts';
 import { AliasDto } from './dto/nickname.dto';
 

@@ -51,9 +51,8 @@ missing): `MONGO_URI` (our own DB, locally `mongodb://localhost:27017/smalltalk`
 and field names are copied exactly, typos included (`edited_datatime`). The server returns documents as stored (plus `id`);
 the client builds its display shapes. Out-of-scope or missing data is `[]` / `null` / `{}` with 200, not 404. Lists take
 `skip` (0) and `limit` (100). Built so far: `/application`, `/chatroom`, `/user`, `/message`, `/attachment`,
-`/attachment-actions`, `/s3`, `/nickname`, `/pinned-app`, `/pinned-contact`, `/preferences`, `/whats-new`.
-Still the client's own shapes, to be replaced: `/search` (by `/complex-search`), `/saved-search` + `/queue` (by `/queues`),
-`/alert` (by `/alert-rule` + `/alert`). Deliberate differences: `GET /s3/attachment` needs a token; API
+`/attachment-actions`, `/s3`, `/nickname`, `/pinned-app`, `/pinned-contact`, `/preferences`, `/whats-new`,
+`/complex-search`, `/queues`. Still the client's own shape, to be replaced: `/alert` (by `/alert-rule` + `/alert`). Deliberate differences: `GET /s3/attachment` needs a token; API
 keys, `/permissions` and impersonation are not built; translation returns the text unchanged.
 
 | Method | Path                  | Returns                                                                  |
@@ -66,15 +65,14 @@ keys, `/permissions` and impersonation are not built; translation returns the te
 | GET    | `/api/v1/capsule?searchQuery=&skip=&limit=` | `BaseCapsule[]` (no terms, `termsAmount`; name-prefix matches first)|
 | GET    | `/api/v1/capsule/:id` | `CapsuleWithTerms`; 404 when not found|
 | POST   | `/api/v1/capsule/bulk` | Body `{ ids }` → `{ capsules: CapsuleWithTerms[], missing: string[] }` |
-| POST   | `/api/v1/search` | Body `SearchRequest` (`type`, `text` or `tree`, `appIds`, `contactId`, `chatId`, `chatIds`, `senderIds`, `dateRange`, `skip`, `limit`) → `{ items: { id, chatId, sentAt, day: { date, iso }, message }[], total, chats: Record<id, ChatSummary>, people }`, newest first; hits in rooms the user can't see are dropped |
+| POST   | `/api/v1/complex-search/big-search` | `{ data: { to, from?, confirmedMessageCount }[], totalCount }`: the chatrooms of one app with matches (`to` / `from` are `original_id`s) |
+| POST   | `/api/v1/complex-search/small-search`, `/tiny-search` | Details of big-search rows: the chatroom and its newest match |
+| POST / GET | `/api/v1/complex-search/big-search-async`, `/:searchId/stream`, `/:searchId/stop` | The same search in the background: 202 with its id, its event stream, stop |
 | GET    | `/api/v1/auth/me` | `{ email, username, userType }` |
-| GET    | `/api/v1/saved-search` | The user's saved searches (newest first) then the team's shared ones; each has `id` and `mine` |
-| POST / PATCH / DELETE | `/api/v1/saved-search`, `/:id` | Create; change or delete one of the user's own (someone else's id is 404). Deleting also deletes the user's alerts and queues on it |
+| GET    | `/api/v1/queues?userMail=&searchValue=&application=&skip=&limit=` | Saved searches on permitted apps, newest first, with the whole `application` |
+| POST   | `/api/v1/queues/save`, `/duplicate` | Create; copy one (named `… - duplicated by <username>`, the user its only admin) |
+| PATCH / DELETE | `/api/v1/queues/:id` | Admins only (403). PATCH reads the id from the body; both return the document as it was; DELETE is soft |
 | GET / POST / PATCH / DELETE | `/api/v1/alert`, `/:id` | The user's alerts; owner only |
-| GET / POST / PATCH / DELETE | `/api/v1/queue`, `/:id` | The user's queues plus the team's shared ones; only the owner changes one |
-| GET    | `/api/v1/queue/seen` | Seen marks by queue item id, `{ by, at }`; the user's own have `by: 'me'` |
-| POST   | `/api/v1/queue/seen` | Body `{ itemIds, at }`: marks items seen for the whole team (the first mark stays) |
-| DELETE | `/api/v1/queue/seen/:itemId` | Puts an item back in the queue |
 | GET    | `/api/v1/user?applicationId=&search=&skip=&limit=` | Users of one application, pinned first, with `nickname` and `isPinned` |
 | GET    | `/api/v1/user/:id` | One user or `null` |
 | POST   | `/api/v1/user/ids` | Body `{ ids }` → users with `nickname`; ids out of scope are left out |
@@ -85,19 +83,23 @@ keys, `/permissions` and impersonation are not built; translation returns the te
 | GET    | `/api/v1/attachment/:id/all-media`, `/media`, `/documents`, `/media-count` | A chatroom's files, newest first (`limit` 0 = all) |
 | GET / POST | `/api/v1/message`, `/message/*` | Messages, neighbors, last message, read receipts, translation (see the reference) |
 
-**Search** (`src/modules/search/`) serves the client's four searches (`complexSearch`, `generalSearch`, `combinedSearchQuery` needs `contactId`, `chatSearch` needs `chatId`). Every search starts from the allowed apps (narrowed, never widened, by `appIds`) and the `dateRange` (local days in UTC+3, both ends included). A query tree is translated to a Mongo filter with the client's semantics (`utils/search-filter.util.ts`): `content` (regex on `content`; capsules expanded from `vectavor`), `sender`, `chat`, `attachment` (`kindIs` via `attachments.file_extension`), `date`; `language` is not in the data and matches all.
+**Complex search** (`src/modules/complex-search/`): one application per request, a tree of words, contacts and chatrooms
+(`utils/complex-filter.util.ts` turns it into a Mongo filter). Where the reference is silent: words match `content` without
+case, per message; `optional` words count only when there is no `must` word, and then one has to match; `oneWay: true` means
+messages the contacts sent, `false` all messages of the chatrooms they are in. There are no file, date or language
+conditions. Background searches live in memory (5 minutes after they finish), and only their starter can read or stop them.
+Find in a chat is `/chatroom/search`, inside a contact's chats `/chatroom/combined-search`.
 
 **Capsules** (`src/modules/capsule/`) are read straight from the local `vectavor` DB (`VECTAVOR_CONNECTION`,
 collection `capsules`, documents shaped like `CapsuleWithTerms` without `termsAmount`; read-only). No Vectavor HTTP
 service or mock: the server only has to serve the client what it needs. Don't drop the DB; the old capsule generator is
 in git history (`534b6a1`).
 
-**Saved searches, alerts and queues** (`src/modules/saved-search/`, `alert/`, `queue/`) belong to `smalltalk-alerts`,
-which does not exist yet; until it does they live in our `smalltalk` DB (`TAVOR_CONNECTION`), collections
-`saved_searches`, `alerts`, `queues`, `queue_seen`. Documents keep the client's shapes plus `ownerEmail` (from the JWT);
-`shared: true` marks the team's searches and queues every user sees. Responses swap `_id`/`ownerEmail` for `id`/`mine`,
-and request bodies are whitelisted and type-checked (`src/shared/utils/owned-document.util.ts`). The local data was
-loaded once from the client's old seed; there is still no seed script.
+**Queues** (`src/modules/queues/`) are the saved searches: name, `ComplexCondition`, one application, `admins`. **Alerts**
+(`src/modules/alert/`) still have the client's shape plus `ownerEmail` (from the JWT), with `_id`/`ownerEmail` swapped for
+`id`/`mine` (`src/shared/utils/owned-document.util.ts`). Both belong to `smalltalk-alerts`, which does not exist yet; until it
+does they live in our `smalltalk` DB, collections `queues` and `alerts`. `saved_searches`, `queue_seen` and
+`queues_before_convert` are the data from before the conversion of 2026-12-19 and nothing reads them.
 
 **No startup payload.** The client loads each resource when a view needs it (apps, chat rooms, paged messages, neighbors,
 files, search). Don't add an endpoint that returns everything at once.
@@ -117,7 +119,7 @@ repository layer):
 - watson: schema classes in `src/shared/schemas/` (`@Schema`/`@Prop`, every `@Prop` with an explicit `type`); inject with `@InjectModel(Message.name, WATSON_CONNECTION)` and
   query with `.find(...).lean<Message[]>().exec()`. Never write it.
 - vectavor: `Capsule` (schema in `src/shared/schemas/`, registered in `CapsuleModule`), read-only.
-- smalltalk (`TAVOR_CONNECTION`): `MessageRead`, `Pin`, `Nickname`, `Preferences`, `VersionSeen` and the saved search / alert / queue schemas, each registered in its own module.
+- smalltalk (`TAVOR_CONNECTION`): `MessageRead`, `Pin`, `Nickname`, `Preferences`, `VersionSeen`, `Queue` and `Alert`, each registered in its own module.
 
 ## Conventions
 - **Strict TypeScript**: no `any`, explicit types

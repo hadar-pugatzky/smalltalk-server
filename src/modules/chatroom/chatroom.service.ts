@@ -7,10 +7,15 @@ import { WATSON_CONNECTION } from '../../shared/consts/connections.consts';
 import { ChatRoom } from '../../shared/schemas/chat-room.schema';
 import { Message } from '../../shared/schemas/message.schema';
 import { User } from '../../shared/schemas/user.schema';
-import { toObjectId, windowFilter } from '../../shared/utils/query-filter.util';
+import {
+  contentFilter,
+  escapeRegex,
+  toObjectId,
+  toObjectIds,
+  windowFilter,
+} from '../../shared/utils/query-filter.util';
 import { toChatroomDto, toUserDto } from '../../shared/utils/wire-shape.util';
 import { MessageShapeService } from '../message/message-shape.service';
-import { contentFilter, escapeRegex, toObjectIds } from '../search/utils/search-filter.util';
 import { DEFAULT_SORT_DIRECTIONS, SORT_FIELDS } from './consts/chatroom.consts';
 import { ChatroomDto, ChatroomSearchDto, CombinedSearchDto, UserMessagesDto } from './dto/chatroom.dto';
 import { ChatroomSortBy, SortDirection } from './types/chatroom.types';

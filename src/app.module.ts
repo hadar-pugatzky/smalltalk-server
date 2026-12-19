@@ -6,11 +6,10 @@ import { AuthModule } from './shared/auth/auth.module';
 import { AlertModule } from './modules/alert/alert.module';
 import { ApplicationModule } from './modules/application/application.module';
 import { CapsuleModule } from './modules/capsule/capsule.module';
+import { ComplexSearchModule } from './modules/complex-search/complex-search.module';
 import { ChatroomModule } from './modules/chatroom/chatroom.module';
 import { MessageModule } from './modules/message/message.module';
-import { QueueModule } from './modules/queue/queue.module';
-import { SavedSearchModule } from './modules/saved-search/saved-search.module';
-import { SearchModule } from './modules/search/search.module';
+import { QueuesModule } from './modules/queues/queues.module';
 import { UserModule } from './modules/user/user.module';
 import { AttachmentModule } from './modules/attachment/attachment.module';
 import { NicknameModule } from './modules/nickname/nickname.module';
@@ -41,10 +40,9 @@ import { WhatsNewModule } from './modules/whats-new/whats-new.module';
     ApplicationModule,
     CapsuleModule,
     ChatroomModule,
+    ComplexSearchModule,
     MessageModule,
-    QueueModule,
-    SavedSearchModule,
-    SearchModule,
+    QueuesModule,
     UserModule,
     WhatsNewModule,
     PreferencesModule,

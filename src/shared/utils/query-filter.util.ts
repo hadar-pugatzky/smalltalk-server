@@ -16,3 +16,17 @@ export function windowFilter(
 export function toObjectId(id: string): Types.ObjectId | null {
   return Types.ObjectId.isValid(id) ? new Types.ObjectId(id) : null;
 }
+
+export function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** Valid ObjectIds among `ids`; the rest are dropped. */
+export function toObjectIds(ids: string[]): Types.ObjectId[] {
+  return ids.flatMap((id) => toObjectId(id) ?? []);
+}
+
+/** Case-insensitive "content contains `text`". */
+export function contentFilter(text: string): Record<string, unknown> {
+  return { content: { $regex: escapeRegex(text), $options: 'i' } };
+}

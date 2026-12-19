@@ -1,37 +1,30 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { SchemaTypes, Types } from 'mongoose';
+import type { ComplexCondition } from '../../modules/complex-search/types/complex-search.types';
 
-/** A queue on a saved search, collection `queues` in our `smalltalk` database. */
-@Schema({ versionKey: false, collection: 'queues' })
+/** A saved search (the API calls it a queue), collection `queues`. Ours until `smalltalk-alerts` exists. */
+@Schema({ versionKey: false, collection: 'queues', timestamps: true })
 export class Queue {
-  @Prop({ type: String, required: true })
-  public ownerEmail!: string;
-
-  @Prop({ type: String, required: true })
-  public searchId!: string;
-
   @Prop({ type: String, required: true })
   public name!: string;
 
-  @Prop({ type: String, default: '' })
-  public color!: string;
+  @Prop({ type: SchemaTypes.Mixed, required: true })
+  public query!: ComplexCondition;
 
-  /** analyst id shown on team queues */
-  @Prop({ type: String })
-  public owner?: string;
+  @Prop({ type: SchemaTypes.ObjectId, required: true })
+  public application!: Types.ObjectId;
 
-  @Prop({ type: Boolean, default: true })
-  public active!: boolean;
+  /** emails of the users who may change or delete it */
+  @Prop({ type: [String], required: true })
+  public admins!: string[];
 
-  @Prop({ type: [String], default: [] })
-  public words!: string[];
+  @Prop({ type: Date, default: null })
+  public deletedAt!: Date | null;
 
-  @Prop({ type: Number })
-  public max?: number;
+  public createdAt!: Date;
 
-  /** visible to every user, not only the owner */
-  @Prop({ type: Boolean, default: false })
-  public shared!: boolean;
+  public updatedAt!: Date;
 }
 
 export const QUEUE_SCHEMA = SchemaFactory.createForClass(Queue);
-QUEUE_SCHEMA.index({ ownerEmail: 1 });
+QUEUE_SCHEMA.index({ application: 1, createdAt: -1 });

@@ -8,11 +8,10 @@ import { Application } from '../../shared/schemas/application.schema';
 import { Message } from '../../shared/schemas/message.schema';
 import { ApplicationDto, PinnedApplicationDto } from './dto/application.dto';
 import { MessageDto } from '../message/dto/message.dto';
-import { toObjectId, windowFilter } from '../../shared/utils/query-filter.util';
+import { contentFilter, escapeRegex, toObjectId, windowFilter } from '../../shared/utils/query-filter.util';
 import { toApplicationDto } from '../../shared/utils/wire-shape.util';
 import { MessageShapeService } from '../message/message-shape.service';
 import { PinnedService } from '../pinned/pinned.service';
-import { contentFilter, escapeRegex } from '../search/utils/search-filter.util';
 import { ApplicationOne, ApplicationSearchCount } from './types/application.types';
 
 /** Applications and phrase search inside one of them, read from Watson. Nothing is cached. */
