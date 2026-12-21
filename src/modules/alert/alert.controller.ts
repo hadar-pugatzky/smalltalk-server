@@ -1,6 +1,8 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query } from '@nestjs/common';
 import { GetFullVerifiedTokenWithApiKey } from '../../shared/auth/full-verified-token-with-apikey.decorator';
 import type { FullVerifiedToken } from '../../shared/auth/types/auth.types';
+import { PagingDto } from '../../shared/dto/paging.dto';
+import { AlertNotification } from '../../shared/schemas/alert-notification.schema';
 import { AlertService } from './alert.service';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
@@ -11,9 +13,28 @@ import { AlertDto } from './dto/alert.dto';
 export class AlertController {
   public constructor(private readonly _alertService: AlertService) {}
 
+  /** The notifications: messages that matched an alert rule. */
   @Get()
-  public async getAll(@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken): Promise<AlertDto[]> {
-    return this._alertService.getAll(token);
+  public async getAll(
+    @Query() paging: PagingDto,
+    @GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken,
+  ): Promise<AlertNotification[]> {
+    return this._alertService.getAll(paging, token);
+  }
+
+  @Get('notReadenCount')
+  public async getNotReadenCount(@GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken): Promise<number> {
+    return this._alertService.getNotReadenCount(token);
+  }
+
+  /** Returns the notification as it was before. `isReaden: false` marks it unread again; not in the reference. */
+  @Post('markReaden')
+  public async markReaden(
+    @Body('alertId') alertId: string,
+    @Body('isReaden') isReaden: boolean | undefined,
+    @GetFullVerifiedTokenWithApiKey() token: FullVerifiedToken,
+  ): Promise<AlertNotification | null> {
+    return this._alertService.markReaden(alertId, isReaden !== false, token);
   }
 
   @Post()

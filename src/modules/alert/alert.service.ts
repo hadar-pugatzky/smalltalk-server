@@ -3,9 +3,11 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { FullVerifiedToken } from '../../shared/auth/types/auth.types';
 import { TAVOR_CONNECTION } from '../../shared/consts/connections.consts';
+import { PagingDto } from '../../shared/dto/paging.dto';
+import { AlertNotification } from '../../shared/schemas/alert-notification.schema';
 import { Alert } from '../../shared/schemas/alert.schema';
-import { StoredDocument } from '../../shared/types/owned-document.types';
-import { createOwn, removeOwn, toOwnedDto, updateOwn } from '../../shared/utils/owned-document.util';
+import { createOwn, removeOwn, updateOwn } from '../../shared/utils/owned-document.util';
+import { toObjectId } from '../../shared/utils/query-filter.util';
 import { CreateAlertDto } from './dto/create-alert.dto';
 import { UpdateAlertDto } from './dto/update-alert.dto';
 import { AlertDto } from './dto/alert.dto';
@@ -13,16 +15,41 @@ import { AlertDto } from './dto/alert.dto';
 /** The user's alerts, in our `smalltalk` database. Owner only. */
 @Injectable()
 export class AlertService {
-  public constructor(@InjectModel(Alert.name, TAVOR_CONNECTION) private readonly _alertModel: Model<Alert>) {}
+  public constructor(
+    @InjectModel(Alert.name, TAVOR_CONNECTION) private readonly _alertModel: Model<Alert>,
+    @InjectModel(AlertNotification.name, TAVOR_CONNECTION)
+    private readonly _notificationModel: Model<AlertNotification>,
+  ) {}
 
-  /** Newest first. */
-  public async getAll(token: FullVerifiedToken): Promise<AlertDto[]> {
-    const documents = await this._alertModel
-      .find({ ownerEmail: token.email })
-      .sort({ _id: -1 })
-      .lean<StoredDocument<Alert>[]>()
+  /** The notifications, newest first. */
+  public async getAll({ skip, limit }: PagingDto, token: FullVerifiedToken): Promise<AlertNotification[]> {
+    return this._notificationModel
+      .find({ users: token.email })
+      .sort({ createdAt: -1, _id: -1 })
+      .skip(skip)
+      .limit(limit)
+      .lean<AlertNotification[]>()
       .exec();
-    return documents.map((document) => toOwnedDto(document, token));
+  }
+
+  public async getNotReadenCount(token: FullVerifiedToken): Promise<number> {
+    return this._notificationModel.countDocuments({ users: token.email, readBy: { $ne: token.email } }).exec();
+  }
+
+  /** Returns the notification as it was, or `null` when it is missing or not the user's. */
+  public async markReaden(
+    alertId: string,
+    isReaden: boolean,
+    token: FullVerifiedToken,
+  ): Promise<AlertNotification | null> {
+    return this._notificationModel
+      .findOneAndUpdate(
+        { _id: toObjectId(alertId), users: token.email },
+        { [isReaden ? '$addToSet' : '$pull']: { readBy: token.email } },
+        { returnDocument: 'before' },
+      )
+      .lean<AlertNotification>()
+      .exec();
   }
 
   public async create(fields: CreateAlertDto, token: FullVerifiedToken): Promise<AlertDto> {

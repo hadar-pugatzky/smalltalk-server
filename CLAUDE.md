@@ -52,7 +52,7 @@ and field names are copied exactly, typos included (`edited_datatime`). The serv
 the client builds its display shapes. Out-of-scope or missing data is `[]` / `null` / `{}` with 200, not 404. Lists take
 `skip` (0) and `limit` (100). Built so far: `/application`, `/chatroom`, `/user`, `/message`, `/attachment`,
 `/attachment-actions`, `/s3`, `/nickname`, `/pinned-app`, `/pinned-contact`, `/preferences`, `/whats-new`,
-`/complex-search`, `/queues`. Still the client's own shape, to be replaced: `/alert` (by `/alert-rule` + `/alert`). Deliberate differences: `GET /s3/attachment` needs a token; API
+`/complex-search`, `/queues`, `/alert`, `/alert-rule`. Deliberate differences: `GET /s3/attachment` needs a token; API
 keys, `/permissions` and impersonation are not built; translation returns the text unchanged.
 
 | Method | Path                  | Returns                                                                  |
@@ -72,7 +72,11 @@ keys, `/permissions` and impersonation are not built; translation returns the te
 | GET    | `/api/v1/queues?userMail=&searchValue=&application=&skip=&limit=` | Saved searches on permitted apps, newest first, with the whole `application` |
 | POST   | `/api/v1/queues/save`, `/duplicate` | Create; copy one (named `… - duplicated by <username>`, the user its only admin) |
 | PATCH / DELETE | `/api/v1/queues/:id` | Admins only (403). PATCH reads the id from the body; both return the document as it was; DELETE is soft |
-| GET / POST / PATCH / DELETE | `/api/v1/alert`, `/:id` | The user's alerts; owner only |
+| GET    | `/api/v1/alert?skip=&limit=`, `/notReadenCount` | The user's alert notifications, newest first; unread count |
+| GET    | `/api/v1/alert-rule?skip=&limit=`, `/nameExists/:name` | Alert rules, newest first; is a name taken |
+| POST / PUT / DELETE | `/api/v1/alert-rule/create`, `/edit`, `/:name` | `edit`: creator and editors (returns the rule as it was); delete: creator only (401) |
+| POST   | `/api/v1/alert/markReaden` | Body `{ alertId, isReaden? }` (`false` = unread again, not in the reference); the notification as it was, or `null` |
+| POST / PATCH / DELETE | `/api/v1/alert`, `/:id` | The old saved-search alerts (`alerts` collection); no screen uses them |
 | GET    | `/api/v1/user?applicationId=&search=&skip=&limit=` | Users of one application, pinned first, with `nickname` and `isPinned` |
 | GET    | `/api/v1/user/:id` | One user or `null` |
 | POST   | `/api/v1/user/ids` | Body `{ ids }` → users with `nickname`; ids out of scope are left out |
@@ -96,9 +100,13 @@ service or mock: the server only has to serve the client what it needs. Don't dr
 in git history (`534b6a1`).
 
 **Queues** (`src/modules/queues/`) are the saved searches: name, `ComplexCondition`, one application, `admins`. **Alerts**
-(`src/modules/alert/`) still have the client's shape plus `ownerEmail` (from the JWT), with `_id`/`ownerEmail` swapped for
-`id`/`mine` (`src/shared/utils/owned-document.util.ts`). Both belong to `smalltalk-alerts`, which does not exist yet; until it
-does they live in our `smalltalk` DB, collections `queues` and `alerts`. `saved_searches`, `queue_seen` and
+(`src/modules/alert/`) are notifications, collection `alert_notifications`: messages that matched an alert rule. The alert
+service writes them (it reads new messages from Rabbit and checks the rules); this server only adds to `readBy`. Locally it
+does not run, so they are mock ones. **Alert rules** are in `src/modules/alert-rule/`, collection `alert_rules` (mock too).
+Beyond the reference: `is_active` (the alert service must skip rules that are off; `edit` takes an optional `isActive`), `edit`
+also updates `query`, and editors may use it. Not built, because no screen uses them: `/alert/markAllReaden`,
+`/alert-rule/changeIsSendMail`, `searchValue`. Names are unique because the API deletes by name. Queues live in our `smalltalk`
+DB too, collection `queues`. `saved_searches`, `queue_seen` and
 `queues_before_convert` are the data from before the conversion of 2026-12-19 and nothing reads them.
 
 **No startup payload.** The client loads each resource when a view needs it (apps, chat rooms, paged messages, neighbors,
@@ -119,7 +127,7 @@ repository layer):
 - watson: schema classes in `src/shared/schemas/` (`@Schema`/`@Prop`, every `@Prop` with an explicit `type`); inject with `@InjectModel(Message.name, WATSON_CONNECTION)` and
   query with `.find(...).lean<Message[]>().exec()`. Never write it.
 - vectavor: `Capsule` (schema in `src/shared/schemas/`, registered in `CapsuleModule`), read-only.
-- smalltalk (`TAVOR_CONNECTION`): `MessageRead`, `Pin`, `Nickname`, `Preferences`, `VersionSeen`, `Queue` and `Alert`, each registered in its own module.
+- smalltalk (`TAVOR_CONNECTION`): `MessageRead`, `Pin`, `Nickname`, `Preferences`, `VersionSeen`, `Queue`, `Alert`, `AlertNotification` and `AlertRule`, each registered in its own module.
 
 ## Conventions
 - **Strict TypeScript**: no `any`, explicit types
